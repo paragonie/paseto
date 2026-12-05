@@ -2,12 +2,27 @@
 declare(strict_types=1);
 namespace ParagonIE\Paseto\Tests;
 
+use Exception;
 use ParagonIE\ConstantTime\Binary;
 use ParagonIE\Paseto\Builder;
-use ParagonIE\Paseto\Exception\{PasetoException, SecurityException,};
-use ParagonIE\Paseto\Keys\Version4\SymmetricKey;
-use ParagonIE\Paseto\Keys\{Base\AsymmetricPublicKey, Base\AsymmetricSecretKey};
-use ParagonIE\Paseto\Protocol\{Version3, Version4};
+use ParagonIE\Paseto\Exception\{
+    PasetoException,
+    SecurityException
+};
+use ParagonIE\Paseto\Keys\Base\SymmetricKey;
+use ParagonIE\Paseto\Parser;
+use ParagonIE\Paseto\ProtocolCollection;
+use ParagonIE\Paseto\Keys\AsymmetricSecretKey as ASK;
+use ParagonIE\Paseto\Keys\Base\{
+    AsymmetricPublicKey,
+    AsymmetricSecretKey
+};
+use ParagonIE\Paseto\Protocol\{
+    Version3,
+    Version4,
+    Version5,
+    Version6
+};
 use ParagonIE\Paseto\Purpose;
 use ParagonIE\Paseto\Util;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -181,5 +196,102 @@ class KeyTest extends TestCase
             ->toString();
 
         $this->addToAssertionCount(1);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testDefaultVersion(): void
+    {
+        $symmetric = SymmetricKey::generate();
+        $secret = AsymmetricSecretKey::generate();
+        $restoredSecret = AsymmetricSecretKey::fromEncodedString($secret->encode());
+        $restoredPublic = AsymmetricPublicKey::fromEncodedString($secret->getPublicKey()->encode());
+        $legacySecret = new ASK($secret->raw());
+        foreach ([$symmetric, $secret, $restoredSecret, $restoredPublic, $legacySecret] as $key) {
+            $this->assertInstanceOf(Version6::class, $key->getProtocol());
+        }
+        $this->assertSame($secret->getPublicKey()->raw(), $legacySecret->getPublicKey()->raw());
+        $local = (new Builder())
+            ->setPurpose(Purpose::local())
+            ->setKey(SymmetricKey::fromEncodedString($symmetric->encode()))
+            ->set('default', 'local')
+            ->toString();
+        $public = (new Builder())
+            ->setPurpose(Purpose::public())
+            ->setKey($restoredSecret)
+            ->set('default', 'public')
+            ->toString();
+        $this->assertStringStartsWith('v6.local.', $local);
+        $this->assertStringStartsWith('v6.public.', $public);
+        $this->assertSame('local', Parser::getLocal($symmetric)->parse($local)->get('default'));
+        $this->assertSame('public', Parser::getPublic($restoredPublic)->parse($public)->get('default'));
+    }
+
+    public static function postQuantumProtocols(): array
+    {
+        return ['v5' => [new Version5()], 'v6' => [new Version6()]];
+    }
+
+    /**
+     * @throws Exception
+     */
+    #[DataProvider('postQuantumProtocols')]
+    public function testPostQuantumKeyEncoding(Version5|Version6 $protocol): void
+    {
+        // Binary seeds must survive storage without text newline normalization.
+        $seed = "\r\n" . str_repeat("\x80", 30);
+        $secret = AsymmetricSecretKey::newVersionKey($seed, $protocol);
+        $public = $secret->getPublicKey();
+        $symmetric = $protocol::generateSymmetricKey();
+        $this->assertSame($seed, $secret->raw());
+        $this->assertSame($seed, AsymmetricSecretKey::fromEncodedString($secret->encode(), $protocol)->raw());
+        $this->assertSame($public->raw(), AsymmetricPublicKey::fromEncodedString($public->encode(), $protocol)->raw());
+        $this->assertSame($public->raw(), AsymmetricPublicKey::newVersionKey($public->toHexString(), $protocol)->raw());
+        $this->assertSame($symmetric->raw(), SymmetricKey::fromEncodedString($symmetric->encode(), $protocol)->raw());
+        $this->assertSame($protocol::PUBLIC_KEY_SIZE, strlen($public->raw()));
+        $this->assertSame($protocol::header(), AsymmetricSecretKey::generate($protocol)->getProtocol()::header());
+        $factory = $protocol::header();
+        $this->assertSame($seed, AsymmetricSecretKey::$factory($seed)->raw());
+        $this->assertSame($public->raw(), AsymmetricPublicKey::$factory($public->raw())->raw());
+        $this->assertSame($seed, SymmetricKey::$factory($seed)->raw());
+        $this->assertTrue(ProtocolCollection::$factory()->has($protocol));
+        $legacy = new \ParagonIE\Paseto\Keys\AsymmetricSecretKey($seed, $protocol);
+        $legacyPublic = new \ParagonIE\Paseto\Keys\AsymmetricPublicKey($public->raw(), $protocol);
+        $this->assertSame($secret->encode(), $legacy->encode());
+        $this->assertSame($public->raw(), $legacy->getPublicKey()->raw());
+        $this->assertSame($public->encode(), $legacyPublic->encode());
+        $this->assertSame($public->toHexString(), $legacyPublic->toHexString());
+    }
+
+    public static function invalidPostQuantumKeys(): array
+    {
+        $cases = [];
+        foreach (self::postQuantumProtocols() as $version => [$protocol]) {
+            foreach (['secret', 'public', 'symmetric'] as $type) {
+                $lengths = $type === 'public'
+                    ? [0, $protocol::PUBLIC_KEY_SIZE - 1, $protocol::PUBLIC_KEY_SIZE + 1]
+                    : [0, 31, 33, 64];
+                foreach ($lengths as $length) {
+                    $cases["$version $type $length bytes"] = [$protocol, $type, $length];
+                }
+            }
+        }
+        return $cases;
+    }
+
+    /**
+     * @throws Exception
+     */
+    #[DataProvider('invalidPostQuantumKeys')]
+    public function testInvalidPostQuantumKeyLength(Version5|Version6 $protocol, string $type, int $length): void
+    {
+        $this->expectException(PasetoException::class);
+        $material = str_repeat('x', $length);
+        match ($type) {
+            'secret' => AsymmetricSecretKey::newVersionKey($material, $protocol),
+            'public' => AsymmetricPublicKey::newVersionKey($material, $protocol),
+            'symmetric' => new SymmetricKey($material, $protocol),
+        };
     }
 }

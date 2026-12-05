@@ -15,8 +15,16 @@ use ParagonIE\Paseto\{Builder,
     ReceivingKeyRing,
     SendingKey,
     SendingKeyRing};
-use ParagonIE\Paseto\Keys\{Base\AsymmetricSecretKey, Base\SymmetricKey};
-use ParagonIE\Paseto\Protocol\{Version3, Version4};
+use ParagonIE\Paseto\Keys\base\{
+    AsymmetricSecretKey,
+    SymmetricKey
+};
+use ParagonIE\Paseto\Protocol\{
+    Version3,
+    Version4,
+    Version5,
+    Version6
+};
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use TypeError;
@@ -34,7 +42,7 @@ class MultiKeyTest extends TestCase
 
     public function setUp(): void
     {
-        $this->versions = [new Version3, new Version4];
+        $this->versions = [new Version3, new Version4, new Version5, new Version6];
     }
 
     /**
@@ -100,6 +108,8 @@ class MultiKeyTest extends TestCase
         // Set some things
         $localBuilder->setSubject('foo');
         $publicBuilder->setSubject('foo');
+        $localBuilder->setImplicitAssertions(['tenant' => 'example']);
+        $publicBuilder->setImplicitAssertions(['tenant' => 'example']);
         $localBuilder->setFooterArray(['kid' => 'gandalf0']);
         $publicBuilder->setFooterArray(['kid' => 'legolas1']);
 
@@ -110,6 +120,8 @@ class MultiKeyTest extends TestCase
         // Now let's set up a parser:
         $localParser = Parser::getLocalWithKeyring($keyring);
         $publicParser = Parser::getPublicWithKeyring($keyring);
+        $localParser->setImplicitAssertions(['tenant' => 'example']);
+        $publicParser->setImplicitAssertions(['tenant' => 'example']);
 
         // Do the tokens we built parse?
         $parseLocal  = $localParser->parse($localToken);
@@ -191,6 +203,8 @@ class MultiKeyTest extends TestCase
         $publicBuilder = Builder::getPublicWithKeyRing($keyring, $v);
         $localBuilder->setSubject('foo');
         $publicBuilder->setSubject('foo');
+        $localBuilder->setImplicitAssertions(['tenant' => 'example']);
+        $publicBuilder->setImplicitAssertions(['tenant' => 'example']);
 
         $localBuilder->setFooterArray(['kid' => 'gandalf0']);
         $publicBuilder->setFooterArray(['kid' => 'legolas1']);
@@ -224,6 +238,8 @@ class MultiKeyTest extends TestCase
         $keyring2 = $keyring->deriveReceivingKeyRing();
         $localParser = Parser::getLocalWithKeyRing($keyring2);
         $publicParser = Parser::getPublicWithKeyRing($keyring2);
+        $localParser->setImplicitAssertions(['tenant' => 'example']);
+        $publicParser->setImplicitAssertions(['tenant' => 'example']);
 
         // Ensure the token we generated parses
         $parseLocal = $localParser->parse($localToken);

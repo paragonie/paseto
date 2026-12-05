@@ -19,6 +19,14 @@ use ParagonIE\Paseto\Keys\Version4\{
     AsymmetricSecretKey as V4AsymmetricSecretKey,
     SymmetricKey as V4SymmetricKey
 };
+use ParagonIE\Paseto\Keys\Version5\{
+    AsymmetricSecretKey as V5AsymmetricSecretKey,
+    SymmetricKey as V5SymmetricKey
+};
+use ParagonIE\Paseto\Keys\Version6\{
+    AsymmetricSecretKey as V6AsymmetricSecretKey,
+    SymmetricKey as V6SymmetricKey
+};
 use ParagonIE\Paseto\{
     Exception\InvalidPurposeException,
     Purpose,
@@ -43,6 +51,12 @@ class PurposeTest extends TestCase
     protected static AsymmetricSecretKey $sk4;
     protected static AsymmetricPublicKey $pk4;
     protected static SymmetricKey $k4;
+    protected static AsymmetricSecretKey $sk5;
+    protected static AsymmetricPublicKey $pk5;
+    protected static SymmetricKey $k5;
+    protected static AsymmetricSecretKey $sk6;
+    protected static AsymmetricPublicKey $pk6;
+    protected static SymmetricKey $k6;
 
     /**
      * @throws Exception
@@ -64,6 +78,14 @@ class PurposeTest extends TestCase
         self::$sk4 = V4AsymmetricSecretKey::generate();
         self::$pk4 = self::$sk4->getPublicKey();
         self::$k4 = V4SymmetricKey::generate();
+
+        self::$sk5 = V5AsymmetricSecretKey::generate();
+        self::$pk5 = self::$sk5->getPublicKey();
+        self::$k5 = V5SymmetricKey::generate();
+
+        self::$sk6 = V6AsymmetricSecretKey::generate();
+        self::$pk6 = self::$sk6->getPublicKey();
+        self::$k6 = V6SymmetricKey::generate();
     }
 
     /**
@@ -78,6 +100,10 @@ class PurposeTest extends TestCase
             [self::$lpk, 'public'],
             [self::$pk3, 'public'],
             [self::$pk4, 'public'],
+            [self::$pk5, 'public'],
+            [self::$k5, 'local'],
+            [self::$pk6, 'public'],
+            [self::$k6, 'local'],
             [self::$lk, 'local']
         ];
     }
@@ -94,6 +120,10 @@ class PurposeTest extends TestCase
             [self::$lsk, 'public'],
             [self::$sk3, 'public'],
             [self::$sk4, 'public'],
+            [self::$sk5, 'public'],
+            [self::$k5, 'local'],
+            [self::$sk6, 'public'],
+            [self::$k6, 'local'],
             [self::$lk, 'local']
         ];
     }

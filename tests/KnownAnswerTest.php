@@ -4,8 +4,12 @@ namespace ParagonIE\Paseto\Tests;
 
 use Exception;
 use ParagonIE\ConstantTime\Hex;
-use ParagonIE\Paseto\Keys\{Base\AsymmetricPublicKey, Base\SymmetricKey};
-use ParagonIE\Paseto\Protocol\{Version3, Version4};
+use ParagonIE\Paseto\Keys\Base\{
+    AsymmetricPublicKey,
+    AsymmetricSecretKey,
+    SymmetricKey
+};
+use ParagonIE\Paseto\Protocol\{Version3, Version4, Version5, Version6};
 use ParagonIE\Paseto\ProtocolInterface;
 use PHPUnit\Framework\TestCase;
 use SodiumException;
@@ -41,6 +45,7 @@ class KnownAnswerTest extends TestCase
 
     /**
      * @throws SodiumException
+     * @throws Exception
      */
     public function testV4(): void
     {
@@ -52,57 +57,71 @@ class KnownAnswerTest extends TestCase
         $this->genericTests(new Version4(), $contents['tests']);
     }
 
+    /**
+     * @throws Exception
+     */
+    public function testV5(): void
+    {
+        $contents = json_decode(file_get_contents($this->dir . '/v5.json'), true, 512, JSON_THROW_ON_ERROR);
+        $this->genericTests(new Version5(), $contents['tests']);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testV6(): void
+    {
+        $contents = json_decode(file_get_contents($this->dir . '/v6.json'), true, 512, JSON_THROW_ON_ERROR);
+        $this->genericTests(new Version6(), $contents['tests']);
+    }
+
 
     /**
      * @throws SodiumException
-     *
-     * @psalm-suppress PossiblyInvalidArgument
-     * @psalm-suppress PossiblyInvalidFunctionCall
-     * @psalm-suppress MissingReturnType
-     * @psalm-suppress MixedArgument
-     * @psalm-suppress MixedAssignment
-     * @psalm-suppress MixedArrayAccess
+     * @throws Exception
      */
     protected function genericTests(ProtocolInterface $protocol, array $tests): void
     {
-        $decoded = null;
         $fixedEncrypt = NonceFixer::buildUnitTestEncrypt($protocol)->bindTo(null, $protocol);
+        $postQuantum = $protocol instanceof Version5 || $protocol instanceof Version6;
         foreach ($tests as $test) {
-            // First, assert that the payload decodes correctly.
-            try {
-                if (isset($test['public-key'])) {
-                    $decoded = $protocol::verify(
-                        $test['token'],
-                        $this->cacheKey($protocol, $test['public-key'], true),
-                        $test['footer'] ?? '',
-                        $test['implicit-assertion'] ?? ''
-                    );
-                } elseif (isset($test['key'])) {
-                    $decoded = $protocol::decrypt(
-                        $test['token'],
-                        $this->cacheKey($protocol, $test['key']),
-                        $test['footer'] ?? '',
-                        $test['implicit-assertion'] ?? ''
-                    );
-                } else {
-                    $this->fail('Key not provided');
+            // For v5/v6, authenticate actual footer bytes with and without an equality constraint.
+            $expectedFooters = $postQuantum ? [$test['footer'] ?? '', null] : [$test['footer'] ?? ''];
+            foreach ($expectedFooters as $footer) {
+                try {
+                    if (isset($test['public-key'])) {
+                        $decoded = $protocol::verify(
+                            $test['token'],
+                            $this->cacheKey($protocol, $test['public-key'], true),
+                            $footer,
+                            $test['implicit-assertion'] ?? ''
+                        );
+                    } elseif (isset($test['key'])) {
+                        $decoded = $protocol::decrypt(
+                            $test['token'],
+                            $this->cacheKey($protocol, $test['key']),
+                            $footer,
+                            $test['implicit-assertion'] ?? ''
+                        );
+                    } else {
+                        $this->fail('Key not provided');
+                    }
+                } catch (Exception $ex) {
+                    if ($test['expect-fail']) {
+                        $this->assertTrue(true, $test['name'] . ': rejected as expected');
+                        continue;
+                    }
+                    throw $ex;
                 }
-            } catch (Exception $ex) {
-                if ($test['expect-fail']) {
-                    $this->assertTrue(true, "Test failed as expected");
-                    continue;
-                }
-                throw $ex;
+                $this->assertFalse($test['expect-fail'], 'This test was expected to fail: ' . $test['name']);
+                $this->assertSame($test['payload'], $decoded, $test['name']);
+            }
+            if ($test['expect-fail']) {
+                continue;
             }
 
-            // If we're here, the first step did not fail, so let's assert this:
-            $this->assertFalse($test['expect-fail'], 'This test was expected to fail: ' . $test['name']);
-
-            // We should have the same plaintext payload:
-            $this->assertSame($test['payload'], $decoded, $test['name']);
-
-            // Next, assert that we get the same token (if local):
             if (isset($test['key'])) {
+                // Reproduce local tokens exactly using the supplied random token nonce.
                 $encoded = $fixedEncrypt(
                     $test['payload'],
                     $this->cacheKey($protocol, $test['key']),
@@ -111,6 +130,17 @@ class KnownAnswerTest extends TestCase
                     Hex::decode($test['nonce'])
                 );
                 $this->assertSame($test['token'], $encoded, $test['name']);
+            } elseif ($postQuantum && isset($test['secret-key'])) {
+                $secret = AsymmetricSecretKey::newVersionKey(Hex::decode($test['secret-key']), $protocol);
+                $this->assertSame(Hex::decode($test['public-key']), $secret->getPublicKey()->raw(), $test['name']);
+                // Both deterministic and hedged ML-DSA are valid. Verify newly generated signatures.
+                $signed = $protocol::sign($test['payload'], $secret, $test['footer'], $test['implicit-assertion']);
+                $this->assertSame($test['payload'], $protocol::verify(
+                    $signed,
+                    $secret->getPublicKey(),
+                    $test['footer'],
+                    $test['implicit-assertion']
+                ), $test['name']);
             }
         }
     }
