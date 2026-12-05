@@ -33,13 +33,13 @@ class Version6 implements ProtocolInterface
 {
     use PostQuantum;
 
-    public const SYMMETRIC_KEY_BYTES = 32;
+    public const int SYMMETRIC_KEY_BYTES = 32;
     /** Size of the random token nonce n, before deriving the cipher nonce n2. */
-    public const NONCE_SIZE = 32;
-    public const HEADER = 'v6';
-    public const MAC_SIZE = 32;
-    public const PUBLIC_KEY_SIZE = 1312;
-    public const SIGNATURE_SIZE = 2420;
+    public const int NONCE_SIZE = 32;
+    public const string HEADER = 'v6';
+    public const int MAC_SIZE = 32;
+    public const int PUBLIC_KEY_SIZE = 1312;
+    public const int SIGNATURE_SIZE = 2420;
 
     public function __construct()
     {}

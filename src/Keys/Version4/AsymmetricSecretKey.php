@@ -24,7 +24,7 @@ use function str_replace, strlen, substr;
  */
 class AsymmetricSecretKey extends BaseSecretKey
 {
-    private const PEM_ENCODE_PREFIX = '302e020100300506032b657004220420';
+    private const string PEM_ENCODE_PREFIX = '302e020100300506032b657004220420';
 
     /**
      * AsymmetricSecretKey constructor.

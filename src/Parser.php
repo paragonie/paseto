@@ -286,7 +286,7 @@ class Parser extends PasetoBase
         }
 
         // No key id -> ''
-        $index = (string) static::KEY_ID_FOOTER_CLAIM;
+        $index = static::KEY_ID_FOOTER_CLAIM;
         if (!isset($decoded[$index])) {
             return '';
         }

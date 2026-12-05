@@ -26,18 +26,21 @@ use Override;
 use ParagonIE\PQCrypto\Exception\MLDSAInternalException;
 use Random\RandomException;
 
-/** @api */
+/**
+ * @api
+ * @psalm-consistent-constructor
+ */
 class Version5 implements ProtocolInterface
 {
     use PostQuantum;
 
-    public const SYMMETRIC_KEY_BYTES = 32;
+    public const int SYMMETRIC_KEY_BYTES = 32;
     /** Size of the random token nonce n, before deriving the cipher nonce n2. */
-    public const NONCE_SIZE = 32;
-    public const HEADER = 'v5';
-    public const MAC_SIZE = 48;
-    public const PUBLIC_KEY_SIZE = 2592;
-    public const SIGNATURE_SIZE = 4627;
+    public const int NONCE_SIZE = 32;
+    public const string HEADER = 'v5';
+    public const int MAC_SIZE = 48;
+    public const int PUBLIC_KEY_SIZE = 2592;
+    public const int SIGNATURE_SIZE = 4627;
 
     public function __construct()
     {}

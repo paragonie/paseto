@@ -7,5 +7,5 @@ namespace ParagonIE\Paseto;
  */
 abstract class PasetoBase
 {
-    const KEY_ID_FOOTER_CLAIM = 'kid';
+    const string KEY_ID_FOOTER_CLAIM = 'kid';
 }

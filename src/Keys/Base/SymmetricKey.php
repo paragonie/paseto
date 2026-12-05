@@ -32,8 +32,8 @@ use function sodium_crypto_generichash;
  */
 class SymmetricKey implements ReceivingKey, SendingKey
 {
-    const INFO_ENCRYPTION = 'paseto-encryption-key';
-    const INFO_AUTHENTICATION = 'paseto-auth-key-for-aead';
+    const string INFO_ENCRYPTION = 'paseto-encryption-key';
+    const string INFO_AUTHENTICATION = 'paseto-auth-key-for-aead';
 
     protected string $key = '';
     protected ProtocolInterface $protocol;

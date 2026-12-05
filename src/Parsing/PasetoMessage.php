@@ -59,16 +59,16 @@ final class PasetoMessage
         }
 
         if ($pieces[0] === 'v5' || $pieces[0] === 'v6') {
-            for ($index = 2; $index < $count; ++$index) {
-                if ($pieces[$index] === '' || !preg_match('/\A[A-Za-z0-9_-]+\z/D', $pieces[$index])) {
+            foreach (array_slice($pieces, 2) as $encoded) {
+                if ($encoded === '' || !preg_match('/\A[A-Za-z0-9_-]+\z/D', $encoded)) {
                     throw new SecurityException('Invalid token encoding.', ExceptionCode::INVALID_BASE64URL);
                 }
                 try {
-                    $decoded = Base64UrlSafe::decodeNoPadding($pieces[$index]);
+                    $decoded = Base64UrlSafe::decodeNoPadding($encoded);
                 } catch (\Throwable $ex) {
                     throw new SecurityException('Invalid token encoding.', ExceptionCode::INVALID_BASE64URL, $ex);
                 }
-                if (!hash_equals(Base64UrlSafe::encodeUnpadded($decoded), $pieces[$index])) {
+                if (!hash_equals(Base64UrlSafe::encodeUnpadded($decoded), $encoded)) {
                     throw new SecurityException('Noncanonical token encoding.', ExceptionCode::INVALID_BASE64URL);
                 }
             }

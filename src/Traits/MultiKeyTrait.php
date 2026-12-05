@@ -63,7 +63,7 @@ trait MultiKeyTrait
      */
     protected function typeCheckKey(KeyInterface $key): void
     {
-        $type = (string) static::KEY_TYPE;
+        $type = static::KEY_TYPE;
         if (!interface_exists($type)) {
             throw new PasetoException(
                 "The interface {$type} does not exist.",

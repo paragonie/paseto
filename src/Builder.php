@@ -82,7 +82,7 @@ class Builder extends PasetoBase
     {
         if ($this->key instanceof SendingKeyRing) {
             $footer = $this->token->getFooterArray();
-            $index = (string) static::KEY_ID_FOOTER_CLAIM;
+            $index = static::KEY_ID_FOOTER_CLAIM;
             $keyId = (string) ($footer[$index] ?? '');
             $key = $this->key->fetchKey($keyId);
         } else {
@@ -111,7 +111,7 @@ class Builder extends PasetoBase
     {
         if ($this->key instanceof SendingKeyRing) {
             $footer = $this->token->getFooterArray();
-            $index = (string) static::KEY_ID_FOOTER_CLAIM;
+            $index = static::KEY_ID_FOOTER_CLAIM;
             $keyId = (string) ($footer[$index] ?? '');
             $key = $this->key->fetchKey($keyId);
         } else {

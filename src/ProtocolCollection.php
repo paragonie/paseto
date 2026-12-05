@@ -32,7 +32,7 @@ final class ProtocolCollection
      * @const array<int, class-string<ProtocolInterface>>
      * @var array<int, class-string<ProtocolInterface>>
      */
-    const ALLOWED = [
+    const array ALLOWED = [
         Version3::class,
         Version4::class,
         Version5::class,
