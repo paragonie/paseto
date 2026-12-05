@@ -7,6 +7,8 @@ If you're not already familiar with PASETO, you can learn more about its feature
 Most of the supporting documentation has been moved to the
 [PASETO specification](https://github.com/paseto-standard/paseto-spec) repository.
 
+For PASETO v5 and v6, see [the version-specific guide](Versions5And6.md).
+
 ## How to use the PHP library
 
 The first thing you should know about this library is it tries to accomplish

@@ -14,7 +14,7 @@ use ParagonIE\Paseto\Exception\{EncodingException,
     PasetoException};
 use ParagonIE\Paseto\Keys\{Base\AsymmetricSecretKey, Base\SymmetricKey};
 use ParagonIE\Paseto\Parsing\NonExpiringSupport;
-use ParagonIE\Paseto\Protocol\Version4;
+use ParagonIE\Paseto\Protocol\Version6;
 use ParagonIE\Paseto\Traits\RegisteredClaims;
 use Throwable;
 use function is_null;
@@ -59,7 +59,7 @@ class Builder extends PasetoBase
             $baseToken = new JsonToken();
         }
         if (!$protocol) {
-            $protocol = new Version4();
+            $protocol = new Version6();
         }
         $this->token = $baseToken;
         $this->version = $protocol;
@@ -573,7 +573,7 @@ class Builder extends PasetoBase
     public function setVersion(?ProtocolInterface $version = null): self
     {
         if (!$version) {
-            $version = new Version4();
+            $version = new Version6();
         }
         $this->version = $version;
         return $this;

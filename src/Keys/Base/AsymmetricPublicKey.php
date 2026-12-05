@@ -15,11 +15,15 @@ use ParagonIE\Paseto\{
 use Override;
 use ParagonIE\Paseto\Keys\{
     Version3\AsymmetricPublicKey as V3AsymmetricPublicKey,
-    Version4\AsymmetricPublicKey as V4AsymmetricPublicKey
+    Version4\AsymmetricPublicKey as V4AsymmetricPublicKey,
+    Version5\AsymmetricPublicKey as V5AsymmetricPublicKey,
+    Version6\AsymmetricPublicKey as V6AsymmetricPublicKey
 };
 use ParagonIE\Paseto\Protocol\{
     Version3,
-    Version4
+    Version4,
+    Version5,
+    Version6
 };
 use TypeError;
 use function hash_equals;
@@ -58,32 +62,6 @@ abstract class AsymmetricPublicKey implements ReceivingKey
     }
 
     /**
-     * This used to initialize a v1 public key, but it was deprecated then removed.
-     *
-     * @param string $keyMaterial
-     * @return self
-     *
-     * @throws InvalidVersionException
-     */
-    public static function v1(string $keyMaterial): self
-    {
-        throw new InvalidVersionException("Version 1 was removed", ExceptionCode::OBSOLETE_PROTOCOL);
-    }
-
-    /**
-     * This used to initialize a v2 public key, but it was deprecated then removed.
-     *
-     * @param string $keyMaterial
-     * @return self
-     *
-     * @throws InvalidVersionException
-     */
-    public static function v2(string $keyMaterial): self
-    {
-        throw new InvalidVersionException("Version 2 was removed", ExceptionCode::OBSOLETE_PROTOCOL);
-    }
-
-    /**
      * Initialize a v3 public key.
      *
      * @param string $keyMaterial
@@ -110,6 +88,32 @@ abstract class AsymmetricPublicKey implements ReceivingKey
     }
 
     /**
+     * Initialize a v5 public key.
+     *
+     * @param string $keyMaterial
+     * @return V5AsymmetricPublicKey
+     *
+     * @throws Exception
+     */
+    public static function v5(string $keyMaterial): V5AsymmetricPublicKey
+    {
+        return new V5AsymmetricPublicKey($keyMaterial);
+    }
+
+    /**
+     * Initialize a v6 public key.
+     *
+     * @param string $keyMaterial
+     * @return V6AsymmetricPublicKey
+     *
+     * @throws Exception
+     */
+    public static function v6(string $keyMaterial): V6AsymmetricPublicKey
+    {
+        return new V6AsymmetricPublicKey($keyMaterial);
+    }
+
+    /**
      * Initialize a public key.
      *
      * @param string $keyMaterial
@@ -121,15 +125,18 @@ abstract class AsymmetricPublicKey implements ReceivingKey
     public static function newVersionKey(
         string $keyMaterial,
         ?ProtocolInterface $protocol = null,
-    ): self
-    {
-        $protocol = $protocol ?? new Version4();
-
+    ): self {
+        $protocol = $protocol ?? new Version6();
         if (hash_equals($protocol::header(), Version3::HEADER)) {
             return new V3AsymmetricPublicKey($keyMaterial);
         }
-
-        return new V4AsymmetricPublicKey($keyMaterial);
+        if (hash_equals($protocol::header(), Version4::HEADER)) {
+            return new V4AsymmetricPublicKey($keyMaterial);
+        }
+        if (hash_equals($protocol::header(), Version5::HEADER)) {
+            return new V5AsymmetricPublicKey($keyMaterial);
+        }
+        return new V6AsymmetricPublicKey($keyMaterial);
     }
 
     /**
@@ -162,15 +169,18 @@ abstract class AsymmetricPublicKey implements ReceivingKey
     public static function fromEncodedString(
         string $encoded,
         ?ProtocolInterface $version = null,
-    ): self
-    {
+    ): self {
         if (!$version) {
-            $version = new Version4();
+            $version = new Version6();
         }
         if (hash_equals($version::header(), Version3::HEADER)) {
             return V3AsymmetricPublicKey::fromEncodedString($encoded, $version);
+        } elseif (hash_equals($version::header(), Version4::HEADER)) {
+            return V4AsymmetricPublicKey::fromEncodedString($encoded);
+        } elseif (hash_equals($version::header(), Version5::HEADER)) {
+            return V5AsymmetricPublicKey::fromEncodedString($encoded);
         } else {
-            return V4AsymmetricPublicKey::fromEncodedString($encoded, $version);
+            return V6AsymmetricPublicKey::fromEncodedString($encoded, $version);
         }
     }
 
@@ -184,13 +194,19 @@ abstract class AsymmetricPublicKey implements ReceivingKey
      */
     public static function importPem(string $pem, ?ProtocolInterface $protocol = null): self
     {
-        $protocol = $protocol ?? new Version4();
+        $protocol = $protocol ?? new Version6();
 
         if ($protocol instanceof Version3) {
             return V3AsymmetricPublicKey::importPem($pem);
         }
         if ($protocol instanceof Version4) {
             return V4AsymmetricPublicKey::importPem($pem);
+        }
+        if ($protocol instanceof Version5) {
+            return V5AsymmetricPublicKey::importPem($pem);
+        }
+        if ($protocol instanceof Version6) {
+            return V6AsymmetricPublicKey::importPem($pem);
         }
         throw new InvalidVersionException('Unexpected protocol version');
     }

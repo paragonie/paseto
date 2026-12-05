@@ -41,7 +41,12 @@ with PASETO, but PASETO is bundled with PASERK.
 * For v3 tokens, the GMP and OpenSSL extensions are required.
 * For v4 tokens, the Sodium extension is strongly recommended (but this library will use
   [sodium_compat](https://github.com/paragonie/sodium_compat) if it's not).
-* PASETO Protocol versions: `v3`, `v4`
+* PASETO Protocol versions: `v3`, `v4`, `v5`, `v6`.
+* For v5.local tokens, OpenSSL provides AES-256-CTR. For v6.local tokens,
+  Sodium (or sodium_compat) provides XChaCha20 and BLAKE2b.
+* For v5.public and v6.public tokens, pqcrypto_compat provides ML-DSA-87 and
+  ML-DSA-44 on 64-bit PHP. The optional pqcrypto extension accelerates these operations.
+* See [using v5 and v6](docs/Versions5And6.md) for key generation and token examples.
 
 #### PHP PASETO Library Version 2
 

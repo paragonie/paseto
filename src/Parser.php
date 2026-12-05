@@ -83,6 +83,7 @@ class Parser extends PasetoBase
         }
         if (!empty($parserRules)) {
             foreach ($parserRules as $rule) {
+                /** @psalm-suppress RedundantConditionGivenDocblockType */
                 if ($rule instanceof ValidationRuleInterface) {
                     $this->addRule($rule);
                 }

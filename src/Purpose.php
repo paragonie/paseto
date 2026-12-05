@@ -24,6 +24,16 @@ use ParagonIE\Paseto\Keys\Version4\{
     AsymmetricSecretKey as V4AsymmetricSecretKey,
     SymmetricKey as V4SymmetricKey
 };
+use ParagonIE\Paseto\Keys\Version5\{
+    AsymmetricPublicKey as V5AsymmetricPublicKey,
+    AsymmetricSecretKey as V5AsymmetricSecretKey,
+    SymmetricKey as V5SymmetricKey
+};
+use ParagonIE\Paseto\Keys\Version6\{
+    AsymmetricPublicKey as V6AsymmetricPublicKey,
+    AsymmetricSecretKey as V6AsymmetricSecretKey,
+    SymmetricKey as V6SymmetricKey
+};
 use function get_class;
 use function hash_equals;
 use function in_array;
@@ -63,10 +73,14 @@ final class Purpose
         SymmetricKey::class => 'local',
         V3SymmetricKey::class => 'local',
         V4SymmetricKey::class => 'local',
+        V5SymmetricKey::class => 'local',
+        V6SymmetricKey::class => 'local',
         AsymmetricSecretKey::class => 'public',
         LegacyAsymmetricSecretKey::class => 'public',
         V3AsymmetricSecretKey::class => 'public',
         V4AsymmetricSecretKey::class => 'public',
+        V5AsymmetricSecretKey::class => 'public',
+        V6AsymmetricSecretKey::class => 'public',
     ];
 
     /**
@@ -88,10 +102,14 @@ final class Purpose
         SymmetricKey::class => 'local',
         V3SymmetricKey::class => 'local',
         V4SymmetricKey::class => 'local',
+        Keys\Version5\SymmetricKey::class => 'local',
+        Keys\Version6\SymmetricKey::class => 'local',
         AsymmetricPublicKey::class => 'public',
         LegacyAsymmetricPublicKey::class => 'public',
         V3AsymmetricPublicKey::class => 'public',
         V4AsymmetricPublicKey::class => 'public',
+        V5AsymmetricPublicKey::class => 'public',
+        V6AsymmetricPublicKey::class => 'public',
     ];
 
     /**

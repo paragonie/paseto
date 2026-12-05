@@ -13,6 +13,8 @@ use ParagonIE\Paseto\{
     Exception\PasetoException,
     Protocol\Version3,
     Protocol\Version4,
+    Protocol\Version5,
+    Protocol\Version6,
     ProtocolInterface,
     ReceivingKey,
     SendingKey,
@@ -48,7 +50,7 @@ class SymmetricKey implements ReceivingKey, SendingKey
         string $keyMaterial,
         ?ProtocolInterface $protocol = null
     ) {
-        $this->protocol = $protocol ?? new Version4;
+        $this->protocol = $protocol ?? new Version6;
 
         switch ($this->protocol::class) {
             case Version3::class:
@@ -58,6 +60,16 @@ class SymmetricKey implements ReceivingKey, SendingKey
                 break;
             case Version4::class:
                 if (Binary::safeStrlen($keyMaterial) !== Version4::SYMMETRIC_KEY_BYTES) {
+                    throw new PasetoException("Invalid key length");
+                }
+                break;
+            case Version5::class:
+                if (Binary::safeStrlen($keyMaterial) !== Version5::SYMMETRIC_KEY_BYTES) {
+                    throw new PasetoException("Invalid key length");
+                }
+                break;
+            case Version6::class:
+                if (Binary::safeStrlen($keyMaterial) !== Version6::SYMMETRIC_KEY_BYTES) {
                     throw new PasetoException("Invalid key length");
                 }
                 break;
@@ -84,7 +96,7 @@ class SymmetricKey implements ReceivingKey, SendingKey
      */
     public static function generate(?ProtocolInterface $protocol = null): self
     {
-        $protocol = $protocol ?? new Version4;
+        $protocol = $protocol ?? new Version6;
         $length = $protocol::getSymmetricKeyByteLength();
         if ($length < 32) {
             throw new PasetoException("Invalid key length");
@@ -93,32 +105,6 @@ class SymmetricKey implements ReceivingKey, SendingKey
             random_bytes($length),
             $protocol
         );
-    }
-
-    /**
-     * This used to initialize a v1 symmetric key, but it was deprecated then removed.
-     *
-     * @param string $keyMaterial
-     * @return self
-     *
-     * @throws InvalidVersionException
-     */
-    public static function v1(string $keyMaterial): self
-    {
-        throw new InvalidVersionException("Version 1 was removed", ExceptionCode::OBSOLETE_PROTOCOL);
-    }
-
-    /**
-     * This used to initialize a v2 symmetric key, but it was deprecated then removed.
-     *
-     * @param string $keyMaterial
-     * @return self
-     *
-     * @throws InvalidVersionException
-     */
-    public static function v2(string $keyMaterial): self
-    {
-        throw new InvalidVersionException("Version 2 was removed", ExceptionCode::OBSOLETE_PROTOCOL);
     }
 
     /**
@@ -149,6 +135,22 @@ class SymmetricKey implements ReceivingKey, SendingKey
     public static function v4(string $keyMaterial): self
     {
         return new self($keyMaterial, new Version4());
+    }
+
+    /**
+     * @throws PasetoException
+     */
+    public static function v5(string $keyMaterial): self
+    {
+        return new self($keyMaterial, new Version5());
+    }
+
+    /**
+     * @throws PasetoException
+     */
+    public static function v6(string $keyMaterial): self
+    {
+        return new self($keyMaterial, new Version6());
     }
 
     /**
@@ -217,10 +219,10 @@ class SymmetricKey implements ReceivingKey, SendingKey
      * Split this key into two 256-bit keys and a nonce, using HKDF-SHA384
      * (with the given salt)
      *
-     * Used in version 3
+     * Used in version 3 and 5
      *
      * @param string $salt
-     * @return array<int, string>
+     * @return array{0: non-empty-string, 1: non-empty-string, 2: non-empty-string}
      *
      * @throws TypeError
      */
@@ -232,7 +234,9 @@ class SymmetricKey implements ReceivingKey, SendingKey
             48,
             self::INFO_ENCRYPTION . $salt
         );
+        /** @var non-empty-string $encKey */
         $encKey = Binary::safeSubstr($tmp, 0, 32);
+        /** @var non-empty-string $nonce */
         $nonce = Binary::safeSubstr($tmp, 32, 16);
         $authKey = hash_hkdf(
             'sha384',
@@ -248,10 +252,10 @@ class SymmetricKey implements ReceivingKey, SendingKey
      * Split this key into two 256-bit keys and a nonce, using BLAKE2b-MAC
      * (with the given salt)
      *
-     * Used in version 4
+     * Used in version 4 and 6
      *
      * @param string $salt
-     * @return array<int, string>
+     * @return array{0: non-empty-string, 1: non-empty-string, 2: non-empty-string}
      *
      * @throws SodiumException
      */
@@ -262,8 +266,11 @@ class SymmetricKey implements ReceivingKey, SendingKey
             $this->key,
             56
         );
+        /** @var non-empty-string $encKey */
         $encKey = Binary::safeSubstr($tmp, 0, 32);
+        /** @var non-empty-string $nonce */
         $nonce = Binary::safeSubstr($tmp, 32, 24);
+        /** @var non-empty-string $authKey */
         $authKey = sodium_crypto_generichash(
             self::INFO_AUTHENTICATION . $salt,
             $this->key

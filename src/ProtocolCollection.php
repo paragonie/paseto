@@ -9,7 +9,9 @@ use ParagonIE\Paseto\Exception\{
 };
 use ParagonIE\Paseto\Protocol\{
     Version3,
-    Version4
+    Version4,
+    Version5,
+    Version6
 };
 use function array_key_exists,
     array_map,
@@ -33,6 +35,8 @@ final class ProtocolCollection
     const ALLOWED = [
         Version3::class,
         Version4::class,
+        Version5::class,
+        Version6::class,
     ];
 
     /** @var array<array-key, ProtocolInterface> */
@@ -93,7 +97,7 @@ final class ProtocolCollection
      *
      * @throws InvalidVersionException
      */
-    public static function throwIfUnsupported(ProtocolInterface $protocol)
+    public static function throwIfUnsupported(ProtocolInterface $protocol): void
     {
         if (!self::isValid($protocol)) {
             throw new InvalidVersionException(
@@ -152,35 +156,6 @@ final class ProtocolCollection
     }
 
     /**
-     * Get a collection containing protocol version 1.
-     *
-     * @return self
-     *
-     * @throws InvalidVersionException
-     * @throws SecurityException
-     *
-     * @deprecated See Version3 instead.
-     */
-    public static function v1(): self
-    {
-        throw new InvalidVersionException("Version 1 was removed", ExceptionCode::OBSOLETE_PROTOCOL);
-    }
-
-    /**
-     * Get a collection containing protocol version 2.
-     *
-     * @return self
-     *
-     * @throws InvalidVersionException
-     *
-     * @deprecated See Version4 instead.
-     */
-    public static function v2(): self
-    {
-        throw new InvalidVersionException("Version 2 was removed", ExceptionCode::OBSOLETE_PROTOCOL);
-    }
-
-    /**
      * Get a collection containing protocol version 3.
      *
      * @return self
@@ -202,5 +177,21 @@ final class ProtocolCollection
     public static function v4(): self
     {
         return new self(new Version4);
+    }
+
+    /**
+     * @throws InvalidVersionException
+     */
+    public static function v5(): self
+    {
+        return new self(new Version5());
+    }
+
+    /**
+     * @throws InvalidVersionException
+     */
+    public static function v6(): self
+    {
+        return new self(new Version6());
     }
 }

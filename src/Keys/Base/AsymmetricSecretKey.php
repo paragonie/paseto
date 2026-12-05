@@ -16,11 +16,15 @@ use ParagonIE\Paseto\{
 };
 use ParagonIE\Paseto\Keys\{
     Version3\AsymmetricSecretKey as V3AsymmetricSecretKey,
-    Version4\AsymmetricSecretKey as V4AsymmetricSecretKey
+    Version4\AsymmetricSecretKey as V4AsymmetricSecretKey,
+    Version5\AsymmetricSecretKey as V5AsymmetricSecretKey,
+    Version6\AsymmetricSecretKey as V6AsymmetricSecretKey
 };
 use ParagonIE\Paseto\Protocol\{
     Version3,
-    Version4
+    Version4,
+    Version5,
+    Version6
 };
 use SodiumException;
 use TypeError;
@@ -99,31 +103,6 @@ abstract class AsymmetricSecretKey implements SendingKey
     }
 
     /**
-     * This used to initialize a v1 secret key, but it was deprecated then removed.
-     *
-     * @param string $keyMaterial
-     * @return self
-     *
-     * @throws InvalidVersionException
-     */
-    public static function v1(string $keyMaterial): self
-    {
-        throw new InvalidVersionException("Version 1 was removed", ExceptionCode::OBSOLETE_PROTOCOL);
-    }
-
-    /**
-     * This used to initialize a v2 secret key, but it was deprecated then removed.
-     *
-     * @param string $keyMaterial
-     * @return self
-     *
-     * @throws InvalidVersionException
-     */
-    public static function v2(string $keyMaterial): self
-    {throw new InvalidVersionException("Version 2 was removed", ExceptionCode::OBSOLETE_PROTOCOL);
-    }
-
-    /**
      * Initialize a v3 secret key.
      *
      * @param string $keyMaterial
@@ -152,6 +131,34 @@ abstract class AsymmetricSecretKey implements SendingKey
     }
 
     /**
+     * Initialize a v5 secret key.
+     *
+     * @param string $keyMaterial
+     * @return V5AsymmetricSecretKey
+     *
+     * @throws Exception
+     * @throws TypeError
+     */
+    public static function v5(string $keyMaterial): V5AsymmetricSecretKey
+    {
+        return new V5AsymmetricSecretKey($keyMaterial);
+    }
+
+    /**
+     * Initialize a v6 secret key.
+     *
+     * @param string $keyMaterial
+     * @return V6AsymmetricSecretKey
+     *
+     * @throws Exception
+     * @throws TypeError
+     */
+    public static function v6(string $keyMaterial): V6AsymmetricSecretKey
+    {
+        return new V6AsymmetricSecretKey($keyMaterial);
+    }
+
+    /**
      * Generate a secret key.
      *
      * @param ProtocolInterface|null $protocol
@@ -162,7 +169,13 @@ abstract class AsymmetricSecretKey implements SendingKey
      */
     public static function generate(?ProtocolInterface $protocol = null): self
     {
-        $protocol = $protocol ?? new Version4;
+        $protocol = $protocol ?? new Version6();
+        if ($protocol instanceof Version5) {
+            return V5AsymmetricSecretKey::generate();
+        }
+        if ($protocol instanceof Version6) {
+            return V6AsymmetricSecretKey::generate();
+        }
         if (hash_equals($protocol::header(), Version3::HEADER)) {
             return V3AsymmetricSecretKey::generate($protocol);
         }
@@ -181,7 +194,13 @@ abstract class AsymmetricSecretKey implements SendingKey
      */
     public static function newVersionKey(string $keyMaterial, ?ProtocolInterface $protocol = null): self
     {
-        $protocol = $protocol ?? new Version4();
+        $protocol = $protocol ?? new Version6();
+        if ($protocol instanceof Version5) {
+            return new V5AsymmetricSecretKey($keyMaterial);
+        }
+        if ($protocol instanceof Version6) {
+            return new V6AsymmetricSecretKey($keyMaterial);
+        }
 
         if (hash_equals($protocol::header(), Version3::HEADER)) {
             return new V3AsymmetricSecretKey($keyMaterial);
@@ -222,8 +241,13 @@ abstract class AsymmetricSecretKey implements SendingKey
         if ($version && hash_equals($version::header(), Version3::HEADER)) {
             return V3AsymmetricSecretKey::fromEncodedString($encoded);
         }
-
-        return V4AsymmetricSecretKey::fromEncodedString($encoded);
+        if ($version && hash_equals($version::header(), Version4::HEADER)) {
+            return V4AsymmetricSecretKey::fromEncodedString($encoded);
+        }
+        if ($version && hash_equals($version::header(), Version5::HEADER)) {
+            return V5AsymmetricSecretKey::fromEncodedString($encoded);
+        }
+        return V6AsymmetricSecretKey::fromEncodedString($encoded);
     }
 
     /**
@@ -235,13 +259,19 @@ abstract class AsymmetricSecretKey implements SendingKey
      */
     public static function importPem(string $pem, ?ProtocolInterface $protocol = null): self
     {
-        $protocol = $protocol ?? new Version4();
+        $protocol = $protocol ?? new Version6();
 
         if ($protocol instanceof Version3) {
             return V3AsymmetricSecretKey::importPem($pem);
         }
         if ($protocol instanceof Version4) {
             return V4AsymmetricSecretKey::importPem($pem);
+        }
+        if ($protocol instanceof Version5) {
+            return V5AsymmetricSecretKey::importPem($pem);
+        }
+        if ($protocol instanceof Version6) {
+            return V6AsymmetricSecretKey::importPem($pem);
         }
         throw new InvalidVersionException('Unexpected protocol version');
     }
@@ -284,6 +314,9 @@ abstract class AsymmetricSecretKey implements SendingKey
     #[Override]
     public function raw(): string
     {
+        if ($this->protocol instanceof Version5 || $this->protocol instanceof Version6) {
+            return $this->key;
+        }
         return Util::dos2unix($this->key);
     }
 
