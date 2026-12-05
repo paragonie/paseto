@@ -52,9 +52,14 @@ class AsymmetricSecretKey extends BaseSecretKey
         if (Binary::safeStrlen($this->key) > 48) {
             return Base64UrlSafe::encodeUnpadded(
                 Hex::decode(
-                    gmp_strval(
-                        SecretKey::importPem($this->key)->getSecret(),
-                        16
+                    str_pad(
+                        gmp_strval(
+                            SecretKey::importPem($this->key)->getSecret(),
+                            16
+                        ),
+                        96,
+                        '0',
+                        STR_PAD_LEFT
                     )
                 )
             );

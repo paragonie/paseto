@@ -314,10 +314,11 @@ abstract class AsymmetricSecretKey implements SendingKey
     #[Override]
     public function raw(): string
     {
-        if ($this->protocol instanceof Version5 || $this->protocol instanceof Version6) {
-            return $this->key;
+        // Only PEM text needs newline normalization; raw key material is binary.
+        if ($this->protocol instanceof Version3 && Binary::safeStrlen($this->key) > 48) {
+            return Util::dos2unix($this->key);
         }
-        return Util::dos2unix($this->key);
+        return $this->key;
     }
 
     /**

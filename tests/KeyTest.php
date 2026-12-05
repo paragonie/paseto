@@ -3,7 +3,10 @@ declare(strict_types=1);
 namespace ParagonIE\Paseto\Tests;
 
 use Exception;
-use ParagonIE\ConstantTime\Binary;
+use ParagonIE\ConstantTime\{
+    Base64UrlSafe,
+    Binary
+};
 use ParagonIE\Paseto\Builder;
 use ParagonIE\Paseto\Exception\{
     PasetoException,
@@ -294,4 +297,31 @@ class KeyTest extends TestCase
             'symmetric' => new SymmetricKey($material, $protocol),
         };
     }
+
+    public function testV3SecretScalarEncodingPreservesLeadingZeros(): void
+    {
+        foreach ([
+            str_repeat("\0", 47) . "\x01",
+            "\0" . str_repeat("\x11", 47),
+            "\x01" . str_repeat("\x11", 47),
+        ] as $scalar) {
+            $encoded = Base64UrlSafe::encodeUnpadded($scalar);
+            $secret = AsymmetricSecretKey::fromEncodedString($encoded, new Version3());
+            $this->assertSame($encoded, $secret->encode());
+            $this->assertSame(48, strlen(Base64UrlSafe::decodeNoPadding($secret->encode())));
+        }
+    }
+
+    public function testClassicalSecretKeysPreserveBinaryNewlines(): void
+    {
+        $scalar = "\r\n" . str_repeat("\x80", 46);
+        $this->assertSame($scalar, AsymmetricSecretKey::v3($scalar)->raw());
+        $seed = "\r\n" . str_repeat("\x80", 30);
+        $secret = AsymmetricSecretKey::v4($seed);
+        $expected = Base64UrlSafe::decodeNoPadding($secret->encode());
+        $this->assertSame(64, strlen($expected));
+        $this->assertSame($expected, $secret->raw());
+        $this->assertSame($expected, (new ASK($expected, new Version4()))->raw());
+    }
+
 }
