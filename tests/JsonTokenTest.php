@@ -3,7 +3,13 @@ declare(strict_types=1);
 namespace ParagonIE\Paseto\Tests;
 
 use ParagonIE\ConstantTime\Hex;
-use ParagonIE\Paseto\{Builder, Exception\PasetoException, JsonToken, Purpose};
+use ParagonIE\Paseto\Protocol\Version6;
+use ParagonIE\Paseto\{
+    Builder,
+    Exception\PasetoException,
+    JsonToken,
+    Purpose
+};
 use ParagonIE\Paseto\Keys\{Base\AsymmetricSecretKey, Base\SymmetricKey};
 use PHPUnit\Framework\TestCase;
 
@@ -24,8 +30,7 @@ class JsonTokenTest extends TestCase
     public function testAuthDeterminism()
     {
         $key = new SymmetricKey('YELLOW SUBMARINE, BLACK WIZARDRY');
-        // $nonce = crypto_generichash('Paragon Initiative Enterprises, LLC', '', 24);
-        $nonce = Hex::decode('45742c976d684ff84ebdc0de59809a97cda2f64c84fda19b');
+        $nonce = Hex::decode('45742c976d684ff84ebdc0de59809a97cda2f64c84fda19b0000000000000000');
         $builder = (new Builder())
             ->setPurpose(Purpose::local())
             ->setKey($key)
@@ -35,40 +40,34 @@ class JsonTokenTest extends TestCase
         NonceFixer::buildSetExplicitNonce()->bindTo($builder, $builder)($nonce);
 
         $this->assertSame(
-            'v4.local.RXQsl21oT_hOvcDeWYCal82i9kyE_aGb6hs4MANpkKEzSOVPaHQVrE_TyDA7Pe37zn1qQykJeCi6_WZVov-PkRU5F6ANACIZKUXgzN9gucaifEsf4TFPuDoiz_k0PwaUM222jY1TPwYUHvx50GN4veVKo-aFbctcZjqg6MA',
+            'v6.local.RXQsl21oT_hOvcDeWYCal82i9kyE_aGbAAAAAAAAAAARyqkyPcK-SjkgYoaNNjwxqu0CkSKQ9xTOLlN1WGavd8LVN1DZ3VFAUvEmvpJ2bvPCmnruhc-7AhQEIOwhkMnp1jy9TJ447noAt-i0SGTzxtD6xrguHDXVFl652oA7Kh2tYA8Ilg',
             (string) $builder,
             'Auth, no footer'
         );
         $footer = (string) \json_encode(['key-id' => 'gandalf0']);
         $this->assertSame(
-            'v4.local.RXQsl21oT_hOvcDeWYCal82i9kyE_aGb6hs4MANpkKEzSOVPaHQVrE_TyDA7Pe37zn1qQykJeCi6_WZVov-PkRU5F6ANACIZKUXgzN9gucaifEsf4TFPuDoiz_k0AMr750FXTBgsZercGCHkWLxy62xRbZTIHlIGaxDekO4.eyJrZXktaWQiOiJnYW5kYWxmMCJ9',
+            'v6.local.RXQsl21oT_hOvcDeWYCal82i9kyE_aGbAAAAAAAAAAARyqkyPcK-SjkgYoaNNjwxqu0CkSKQ9xTOLlN1WGavd8LVN1DZ3VFAUvEmvpJ2bvPCmnruhc-7AhQEIOwhkMnp1jy9TJ7fzsqdoF0oMyGieZ6-x6GdqYmYFOsBqltPGNzEY997OQ.eyJrZXktaWQiOiJnYW5kYWxmMCJ9',
             (string) $builder->setFooter($footer),
             'Auth, footer'
         );
         $this->assertSame(
-            'v4.local.RXQsl21oT_hOvcDeWYCal82i9kyE_aGb6hs4MANpkKEzSOVPaHQVrE_TyDA7Pe37zn1qQykJeCi6_WZVov-PkRU5F6ANACIZKUXgzN9gucaifEsf4TFPuDoiz_k0PwaUM222jY1TPwYUHvx50GN4veVKo-aFbctcZjqg6MA',
+            'v6.local.RXQsl21oT_hOvcDeWYCal82i9kyE_aGbAAAAAAAAAAARyqkyPcK-SjkgYoaNNjwxqu0CkSKQ9xTOLlN1WGavd8LVN1DZ3VFAUvEmvpJ2bvPCmnruhc-7AhQEIOwhkMnp1jy9TJ447noAt-i0SGTzxtD6xrguHDXVFl652oA7Kh2tYA8Ilg',
             (string) $builder->setFooter(''),
             'Auth, removed footer'
         );
 
-        // Now let's switch gears to asymmetric crypto:
-        $builder->setPurpose(Purpose::public())
-                ->setKey(AsymmetricSecretKey::newVersionKey('YELLOW SUBMARINE, BLACK WIZARDRY'), true);
-        $this->assertSame(
-            'v4.public.eyJkYXRhIjoidGhpcyBpcyBhIHNpZ25lZCBtZXNzYWdlIiwiZXhwIjoiMjAzOS0wMS0wMVQwMDowMDowMCswMDowMCJ9_LCndxFrGmFDZbUAgixuWRPZv7J67DA6AT69KfJU2APR8J-APE1RxlKrdFyumd2h_GjcU4tdNgHlgZpuKf3BCQ',
-            (string) $builder,
-            'Sign, no footer'
-        );
-        $this->assertSame(
-            'v4.public.eyJkYXRhIjoidGhpcyBpcyBhIHNpZ25lZCBtZXNzYWdlIiwiZXhwIjoiMjAzOS0wMS0wMVQwMDowMDowMCswMDowMCJ9GZ1yMhB9oF0coCoSXk6K2lPkbFwPbXuLAXw3j0_ZXOdTWUM8Y1sjOUFjJHOQo6PLMAqfldyiC7G1XJEEbuvrAg.eyJrZXktaWQiOiJnYW5kYWxmMCJ9',
-            (string) $builder->setFooter($footer),
-            'Sign, footer'
-        );
-        $this->assertSame(
-            'v4.public.eyJkYXRhIjoidGhpcyBpcyBhIHNpZ25lZCBtZXNzYWdlIiwiZXhwIjoiMjAzOS0wMS0wMVQwMDowMDowMCswMDowMCJ9_LCndxFrGmFDZbUAgixuWRPZv7J67DA6AT69KfJU2APR8J-APE1RxlKrdFyumd2h_GjcU4tdNgHlgZpuKf3BCQ',
-            (string) $builder->setFooter(''),
-            'Sign, removed footer'
-        );
+        // ML-DSA signatures are hedged, so verify them rather than comparing fixed signatures.
+        $secretKey = AsymmetricSecretKey::newVersionKey('YELLOW SUBMARINE, BLACK WIZARDRY');
+        $this->assertInstanceOf(Version6::class, $secretKey->getProtocol());
+        $builder->setPurpose(Purpose::public())->setKey($secretKey, true);
+        $publicKey = $secretKey->getPublicKey();
+        $expected = '{"data":"this is a signed message","exp":"2039-01-01T00:00:00+00:00"}';
+        foreach (['', $footer, ''] as $expectedFooter) {
+            $signed = $builder->setFooter($expectedFooter)->toString();
+            $this->assertStringStartsWith('v6.public.', $signed);
+            $this->assertSame($expected, Version6::verify($signed, $publicKey, $expectedFooter));
+            $this->assertSame($signed, $builder->toString(), 'Builder caches the signed token.');
+        }
     }
 
     /**
@@ -78,8 +77,7 @@ class JsonTokenTest extends TestCase
     public function testWith()
     {
         $key = new SymmetricKey('YELLOW SUBMARINE, BLACK WIZARDRY');
-        // $nonce = crypto_generichash('Paragon Initiative Enterprises, LLC', '', 24);
-        $nonce = Hex::decode('45742c976d684ff84ebdc0de59809a97cda2f64c84fda19b');
+        $nonce = Hex::decode('45742c976d684ff84ebdc0de59809a97cda2f64c84fda19b0000000000000000');
         $footerArray = ['key-id' => 'gandalf0'];
 
         $builder = (new Builder())
@@ -131,11 +129,10 @@ class JsonTokenTest extends TestCase
     /**
      * @throws PasetoException
      */
-    public function testAuthTokenCustomFooter()
+    public function testAuthTokenCustomFooter(): void
     {
         $key = new SymmetricKey('YELLOW SUBMARINE, BLACK WIZARDRY');
-        // $nonce = crypto_generichash('Paragon Initiative Enterprises, LLC', '', 24);
-        $nonce = Hex::decode('45742c976d684ff84ebdc0de59809a97cda2f64c84fda19b');
+        $nonce = Hex::decode('45742c976d684ff84ebdc0de59809a97cda2f64c84fda19b0000000000000000');
         $footerArray = ['key-id' => 'gandalf0'];
         $builder = (new Builder())
             ->setPurpose(Purpose::local())
@@ -147,7 +144,7 @@ class JsonTokenTest extends TestCase
         NonceFixer::buildSetExplicitNonce()->bindTo($builder, $builder)($nonce);
 
         $this->assertSame(
-            'v4.local.RXQsl21oT_hOvcDeWYCal82i9kyE_aGb6hs4MANpkKEzSOVPaHQVrE_TyDA7Pe37zn1qQykJeCi6_WZVov-PkRU5F6ANACIZKUXgzN9gucaifEsf4TFPuDoiz_k0AMr750FXTBgsZercGCHkWLxy62xRbZTIHlIGaxDekO4.eyJrZXktaWQiOiJnYW5kYWxmMCJ9',
+            'v6.local.RXQsl21oT_hOvcDeWYCal82i9kyE_aGbAAAAAAAAAAARyqkyPcK-SjkgYoaNNjwxqu0CkSKQ9xTOLlN1WGavd8LVN1DZ3VFAUvEmvpJ2bvPCmnruhc-7AhQEIOwhkMnp1jy9TJ7fzsqdoF0oMyGieZ6-x6GdqYmYFOsBqltPGNzEY997OQ.eyJrZXktaWQiOiJnYW5kYWxmMCJ9',
             (string) $builder,
             'Auth, footer'
         );

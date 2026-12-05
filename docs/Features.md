@@ -2,7 +2,7 @@
 
 PASETO is a security token format that uses protocol versioning instead of in-band
 negotiation to provide maximum security but still allow seamless migrations.
-As of this writing, there are [four Versions defined](https://github.com/paseto-standard/paseto-spec/tree/master/docs/01-Protocol-Versions#versions).
+As of this writing, there are [six Versions defined](https://github.com/paseto-standard/paseto-spec/tree/master/docs/01-Protocol-Versions#versions).
 
 Within each **Protocol Version**, there are two types of tokens (one for each **Purpose**):
 
@@ -19,7 +19,7 @@ Other systems find "public" tokens appropriate, but want to encrypt the token's
 contents. For these systems, public-key encryption has been defined in a PASETO
 extension called [PASERK](https://github.com/paseto-standard/paserk).
 
-Since there are 4 versions of PASETO, and each version has 2 purposes available, that
+Since there are 6 versions of PASETO, and each version has 2 purposes available, that
 means only 8 possible PASETOs can exist in the wild (where version and purpose are
 joined by a period character).
 
@@ -31,13 +31,17 @@ joined by a period character).
 * v3.public
 * v4.local
 * v4.public
+* v5.local
+* v5.public
+* v6.local
+* v6.public
 
 By default, PASETO uses JSON for encoding claims. In the future, someone may define PASETO
 with a different encoding schema. This will be registered as a unique identifier that is
 suffixed to the version.
 
-For example, PASETO over CBOR might be defined as `c`, yielding `v4c.local` and `v4c.public`
-when used with Version 4. This will **NOT** change the underlying cryptography (beyond
+For example, PASETO over CBOR might be defined as `c`, yielding `v6c.local` and `v6c.public`
+when used with Version 6. This will **NOT** change the underlying cryptography (beyond
 the fact that the header is always authenticated, and the suffix exists in the header).
 
 ## Specifying Version and Purpose

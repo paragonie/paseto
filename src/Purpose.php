@@ -24,6 +24,16 @@ use ParagonIE\Paseto\Keys\Version4\{
     AsymmetricSecretKey as V4AsymmetricSecretKey,
     SymmetricKey as V4SymmetricKey
 };
+use ParagonIE\Paseto\Keys\Version5\{
+    AsymmetricPublicKey as V5AsymmetricPublicKey,
+    AsymmetricSecretKey as V5AsymmetricSecretKey,
+    SymmetricKey as V5SymmetricKey
+};
+use ParagonIE\Paseto\Keys\Version6\{
+    AsymmetricPublicKey as V6AsymmetricPublicKey,
+    AsymmetricSecretKey as V6AsymmetricSecretKey,
+    SymmetricKey as V6SymmetricKey
+};
 use function get_class;
 use function hash_equals;
 use function in_array;
@@ -39,7 +49,7 @@ final class Purpose
      * An allow-list of allowed values/modes. This simulates an enum.
      * @const array<int, string>
      */
-    const ALLOWLIST = [
+    const array ALLOWLIST = [
         'local',
         'public',
     ];
@@ -48,7 +58,7 @@ final class Purpose
      * When sending, which type of key is expected for each mode.
      * @const array<string, string>
      */
-    const EXPECTED_SENDING_KEYS = [
+    const array EXPECTED_SENDING_KEYS = [
         'local'  => SymmetricKey::class,
         'public' => AsymmetricSecretKey::class,
     ];
@@ -58,22 +68,26 @@ final class Purpose
      * objects to the expected purpose string.
      * @const array<string, string>
      */
-    const SENDING_KEY_MAP = [
+    const array SENDING_KEY_MAP = [
         LegacySymmetricKey::class => 'local',
         SymmetricKey::class => 'local',
         V3SymmetricKey::class => 'local',
         V4SymmetricKey::class => 'local',
+        V5SymmetricKey::class => 'local',
+        V6SymmetricKey::class => 'local',
         AsymmetricSecretKey::class => 'public',
         LegacyAsymmetricSecretKey::class => 'public',
         V3AsymmetricSecretKey::class => 'public',
         V4AsymmetricSecretKey::class => 'public',
+        V5AsymmetricSecretKey::class => 'public',
+        V6AsymmetricSecretKey::class => 'public',
     ];
 
     /**
      * When receiving, which type of key is expected for each mode.
      * @const array<string, string>
      */
-    const EXPECTED_RECEIVING_KEYS = [
+    const array EXPECTED_RECEIVING_KEYS = [
         'local'  => SymmetricKey::class,
         'public' => AsymmetricPublicKey::class,
     ];
@@ -83,15 +97,19 @@ final class Purpose
      * objects to the expected purpose string.
      * @const array<string, string>
      */
-    const RECEIVING_KEY_MAP = [
+    const array RECEIVING_KEY_MAP = [
         LegacySymmetricKey::class => 'local',
         SymmetricKey::class => 'local',
         V3SymmetricKey::class => 'local',
         V4SymmetricKey::class => 'local',
+        Keys\Version5\SymmetricKey::class => 'local',
+        Keys\Version6\SymmetricKey::class => 'local',
         AsymmetricPublicKey::class => 'public',
         LegacyAsymmetricPublicKey::class => 'public',
         V3AsymmetricPublicKey::class => 'public',
         V4AsymmetricPublicKey::class => 'public',
+        V5AsymmetricPublicKey::class => 'public',
+        V6AsymmetricPublicKey::class => 'public',
     ];
 
     /**

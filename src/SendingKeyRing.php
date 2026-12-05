@@ -14,7 +14,7 @@ class SendingKeyRing implements KeyRingInterface, SendingKey
 {
     use MultiKeyTrait;
 
-    const KEY_TYPE = SendingKey::class;
+    const string KEY_TYPE = SendingKey::class;
 
     /** @var array<string, SendingKey> */
     protected array $keys = [];

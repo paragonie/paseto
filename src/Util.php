@@ -12,6 +12,7 @@ use ParagonIE\Paseto\Exception\{
     PasetoException
 };
 use SodiumException;
+use stdClass;
 use TypeError;
 use function array_pop,
     array_slice,
@@ -138,6 +139,59 @@ abstract class Util
             $accumulator .= $piece;
         }
         return $accumulator;
+    }
+
+    /**
+     * Read one unambiguous, non-empty string key ID from a JSON footer
+     *
+     * @throws EncodingException
+     */
+    public static function extractFooterKeyId(string $footer, string $claim = 'kid'): string
+    {
+        try {
+            /** @var stdClass|array<array-key, mixed>|scalar|null $decoded */
+            $decoded = json_decode($footer, false, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $ex) {
+            throw new EncodingException('Invalid footer JSON.', ExceptionCode::FOOTER_JSON_ERROR, $ex);
+        }
+        $keyId = $decoded instanceof stdClass
+            ? ($decoded->{$claim} ?? null)
+            : null;
+        if (!is_string($keyId) || $keyId === '') {
+            throw new EncodingException(
+                'Opaque tokens require a non-empty string key ID.',
+                ExceptionCode::FOOTER_JSON_ERROR
+            );
+        }
+
+        preg_match_all('/"(?:[^"\\\\]|\\\\.)*"|[{}\[\],]/s', $footer, $matches);
+        $depth = 0;
+        $expectKey = false;
+        $count = 0;
+        foreach ($matches[0] as $part) {
+            if ($part === '{' || $part === '[') {
+                ++$depth;
+                if ($depth === 1) {
+                    $expectKey = true;
+                }
+            } elseif ($part === '}' || $part === ']') {
+                --$depth;
+            } elseif ($depth === 1 && $part === ',') {
+                $expectKey = true;
+            } elseif ($depth === 1 && $expectKey && $part[0] === '"') {
+                if (json_decode($part, true) === $claim) {
+                    ++$count;
+                }
+                $expectKey = false;
+            }
+        }
+        if ($count !== 1) {
+            throw new EncodingException(
+                'Ambiguous footer key ID.',
+                ExceptionCode::FOOTER_JSON_ERROR
+            );
+        }
+        return $keyId;
     }
 
     /**

@@ -1,4 +1,6 @@
-/.idea
-/.phpunit.result.cache
+/.*
+!/.github
+!/.gitignore
 /composer.lock
+/composer.phar
 /vendor

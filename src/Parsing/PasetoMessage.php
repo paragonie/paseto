@@ -51,13 +51,28 @@ final class PasetoMessage
     {
         $pieces = explode('.', $tainted);
         $count = count($pieces);
-        if ($count < 3 || $count > 4) {
+        if ($count < 3 || $count > 4 || !isset($pieces[1], $pieces[2])) {
             throw new SecurityException(
                 'Truncated or invalid token',
                 ExceptionCode::INVALID_NUMBER_OF_PIECES
             );
         }
 
+        if ($pieces[0] === 'v5' || $pieces[0] === 'v6') {
+            foreach (array_slice($pieces, 2) as $encoded) {
+                if ($encoded === '' || !preg_match('/\A[A-Za-z0-9_-]+\z/D', $encoded)) {
+                    throw new SecurityException('Invalid token encoding.', ExceptionCode::INVALID_BASE64URL);
+                }
+                try {
+                    $decoded = Base64UrlSafe::decodeNoPadding($encoded);
+                } catch (\Throwable $ex) {
+                    throw new SecurityException('Invalid token encoding.', ExceptionCode::INVALID_BASE64URL, $ex);
+                }
+                if (!hash_equals(Base64UrlSafe::encodeUnpadded($decoded), $encoded)) {
+                    throw new SecurityException('Noncanonical token encoding.', ExceptionCode::INVALID_BASE64URL);
+                }
+            }
+        }
         $header = new Header($pieces[0], $pieces[1]);
         $payload = Base64UrlSafe::decodeNoPadding($pieces[2]);
         $footer = $count > 3 ? Base64UrlSafe::decodeNoPadding($pieces[3]) : '';

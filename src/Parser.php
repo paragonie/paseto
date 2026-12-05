@@ -2,9 +2,14 @@
 declare(strict_types=1);
 namespace ParagonIE\Paseto;
 
+use Closure;
 use Exception;
-use ParagonIE\ConstantTime\Binary;
-use ParagonIE\Paseto\Exception\{EncodingException,
+use ParagonIE\ConstantTime\{
+    Base64UrlSafe,
+    Binary
+};
+use ParagonIE\Paseto\Exception\{
+    EncodingException,
     ExceptionCode,
     InvalidKeyException,
     InvalidPurposeException,
@@ -12,9 +17,16 @@ use ParagonIE\Paseto\Exception\{EncodingException,
     NotFoundException,
     PasetoException,
     RuleViolation,
-    SecurityException};
-use ParagonIE\Paseto\Keys\{Base\AsymmetricPublicKey, Base\SymmetricKey};
-use ParagonIE\Paseto\Parsing\{NonExpiringSupport, PasetoMessage};
+    SecurityException
+};
+use ParagonIE\Paseto\Keys\Base\{
+    AsymmetricPublicKey,
+    SymmetricKey
+};
+use ParagonIE\Paseto\Parsing\{
+    NonExpiringSupport,
+    PasetoMessage
+};
 use ParagonIE\Paseto\Rules\NotExpired;
 use ParagonIE\Paseto\Traits\RegisteredClaims;
 use Throwable;
@@ -38,6 +50,10 @@ class Parser extends PasetoBase
 
     /** @var ProtocolCollection */
     protected ProtocolCollection $allowedVersions;
+
+    protected bool $opaque = false;
+    /** @var Closure(string): string|null */
+    protected ?Closure $keyIdExtractor = null;
 
     /** @var string $implicitAssertions */
     protected string $implicitAssertions = '';
@@ -83,6 +99,7 @@ class Parser extends PasetoBase
         }
         if (!empty($parserRules)) {
             foreach ($parserRules as $rule) {
+                /** @psalm-suppress RedundantConditionGivenDocblockType */
                 if ($rule instanceof ValidationRuleInterface) {
                     $this->addRule($rule);
                 }
@@ -109,6 +126,141 @@ class Parser extends PasetoBase
             );
         }
         return $decoded;
+    }
+
+    /**
+     * @throws InvalidKeyException
+     */
+    public function setOpaque(bool $opaque = true): self
+    {
+        if ($opaque && !($this->key instanceof ReceivingKeyRing)) {
+            throw new InvalidKeyException(
+                'Opaque tokens require a receiving key ring.',
+                ExceptionCode::PASETO_KEY_TYPE_ERROR
+            );
+        }
+        $this->opaque = $opaque;
+        return $this;
+    }
+
+    public function isOpaque(): bool
+    {
+        return $this->opaque;
+    }
+
+    /**
+     * Configure an application-specific footer key ID encoding.
+     *
+     * @param callable(string): string $extractor
+     */
+    public function setKeyIdExtractor(callable $extractor): self
+    {
+        $this->keyIdExtractor = $extractor(...);
+        return $this;
+    }
+
+    /**
+     * Override for an application-specific footer encoding, applying structured-data limits first.
+     * The decoded footer length is checked before this hook is called.
+     *
+     * @throws EncodingException
+     * @throws InvalidKeyException
+     * @throws SecurityException
+     */
+    protected function extractKeyIdFromFooter(string $footer): string
+    {
+        if ($this->keyIdExtractor !== null) {
+            return ($this->keyIdExtractor)($footer);
+        }
+        // The existing extractor applies claim-count and depth limits before JSON decoding
+        $keyId = $this->extractKeyIdFromFooterJson($footer);
+        if ($keyId === '') {
+            throw new InvalidKeyException(
+                'Opaque tokens require a string key ID.',
+                ExceptionCode::KEY_NOT_IN_KEYRING
+            );
+        }
+        return Util::extractFooterKeyId($footer, static::KEY_ID_FOOTER_CLAIM);
+    }
+
+    /**
+     * Resolve exactly one trusted key and reconstruct its authenticated header
+     *
+     * @return array{0: string, 1: ReceivingKey}
+     *
+     * @throws EncodingException
+     * @throws InvalidKeyException
+     * @throws InvalidPurposeException
+     * @throws NotFoundException
+     * @throws PasetoException
+     * @throws SecurityException
+     */
+    protected function expandOpaqueToken(string $token): array
+    {
+        if (!$this->opaque || !($this->key instanceof ReceivingKeyRing)) {
+            throw new SecurityException(
+                'Opaque tokens require opt-in and a key ring.',
+                ExceptionCode::INVALID_HEADER
+            );
+        }
+        $parts = explode('.', $token);
+        if (count($parts) !== 2 || $parts[0] === '' || $parts[1] === '') {
+            throw new SecurityException(
+                'Invalid opaque token.',
+                ExceptionCode::INVALID_NUMBER_OF_PIECES
+            );
+        }
+        // Canonical Base64url and complete structure are required before any key lookup.
+        $footer = '';
+        foreach ($parts as $index => $part) {
+            if (!preg_match('/\A[A-Za-z0-9_-]+\z/D', $part)) {
+                throw new EncodingException(
+                    'Invalid opaque token encoding.',
+                    ExceptionCode::INVALID_BASE64URL
+                );
+            }
+            try {
+                $decoded = Base64UrlSafe::decodeNoPadding($part);
+            } catch (Throwable $ex) {
+                throw new EncodingException(
+                    'Invalid opaque token encoding.',
+                    ExceptionCode::INVALID_BASE64URL,
+                    $ex
+                );
+            }
+            if (!hash_equals(Base64UrlSafe::encodeUnpadded($decoded), $part)) {
+                throw new EncodingException(
+                    'Noncanonical opaque token encoding.',
+                    ExceptionCode::INVALID_BASE64URL
+                );
+            }
+            if ($index === 1) {
+                $footer = $decoded;
+            }
+        }
+        if ($this->maxJsonLength !== null && strlen($footer) > $this->maxJsonLength) {
+            throw new SecurityException(
+                'Footer is too long.',
+                ExceptionCode::FOOTER_JSON_ERROR
+            );
+        }
+        $keyId = $this->extractKeyIdFromFooter($footer);
+        if ($keyId === '') {
+            throw new InvalidKeyException(
+                'Opaque tokens require a key ID.',
+                ExceptionCode::KEY_NOT_IN_KEYRING
+            );
+        }
+        $key = $this->key->fetchKey($keyId);
+        if (!($key instanceof ReceivingKey)) {
+            throw new InvalidKeyException(
+                'Invalid receiving key.',
+                ExceptionCode::PASETO_KEY_TYPE_ERROR
+            );
+        }
+        $protocol = $key->getProtocol();
+        $purpose = Purpose::fromReceivingKey($key);
+        return [$protocol::header() . '.' . $purpose->rawString() . '.' . $token, $key];
     }
 
     /**
@@ -245,6 +397,8 @@ class Parser extends PasetoBase
      */
     public function extractKeyIdFromFooterJson(string $data): string
     {
+        $originalLength = Binary::safeStrlen($data);
+        $data = trim($data, " \t\n\r");
         $length = Binary::safeStrlen($data);
         if ($length < 6) {
             // Too short to be JSON
@@ -256,7 +410,7 @@ class Parser extends PasetoBase
         }
 
         // Perform safety checks before invoking json_decode()
-        if (!is_null($this->maxJsonLength) && $length > $this->maxJsonLength) {
+        if (!is_null($this->maxJsonLength) && $originalLength > $this->maxJsonLength) {
             throw new SecurityException(
                 "Footer JSON is too long",
                 ExceptionCode::FOOTER_JSON_ERROR
@@ -285,7 +439,7 @@ class Parser extends PasetoBase
         }
 
         // No key id -> ''
-        $index = (string) static::KEY_ID_FOOTER_CLAIM;
+        $index = static::KEY_ID_FOOTER_CLAIM;
         if (!isset($decoded[$index])) {
             return '';
         }
@@ -363,6 +517,10 @@ class Parser extends PasetoBase
      */
     public function parse(string $tainted, bool $skipValidation = false): JsonToken
     {
+        $selectedKey = null;
+        if (substr_count($tainted, '.') === 1) {
+            [$tainted, $selectedKey] = $this->expandOpaqueToken($tainted);
+        }
         $parsed = PasetoMessage::fromString($tainted);
 
         // First, check against the user's specified list of allowed versions.
@@ -407,14 +565,33 @@ class Parser extends PasetoBase
             }
             $implicit = $this->implicitAssertions;
         }
-        $keyId = $this->extractKeyIdFromFooterJson($footer);
+        $keyId = '';
+        if ($selectedKey === null) {
+            if ($this->keyIdExtractor !== null) {
+                if ($this->maxJsonLength !== null && strlen($footer) > $this->maxJsonLength) {
+                    throw new SecurityException(
+                        'Footer is too long.',
+                        ExceptionCode::FOOTER_JSON_ERROR
+                    );
+                }
+                $keyId = ($this->keyIdExtractor)($footer);
+            } else {
+                $keyId = $this->extractKeyIdFromFooterJson($footer);
+            }
+        }
 
         /** @var string|null $decoded */
         // Let's verify/decode according to the appropriate method:
         switch ($purpose) {
             case Purpose::local():
                 // A symmetric key is, by type-safety, suitable for local tokens
-                $key = $this->fetchSymmetricKey($keyId);
+                $key = $selectedKey ?? $this->fetchSymmetricKey($keyId);
+                if (!($key instanceof SymmetricKey)) {
+                    throw new InvalidKeyException(
+                        'Invalid local key.',
+                        ExceptionCode::PURPOSE_WRONG_FOR_KEY
+                    );
+                }
 
                 try {
                     $decoded = $protocol::decrypt($tainted, $key, $footer, $implicit);
@@ -428,7 +605,13 @@ class Parser extends PasetoBase
                 break;
             case Purpose::public():
                 // An asymmetric public key is, by type-safety, suitable for public tokens
-                $key = $this->fetchPublicKey($keyId);
+                $key = $selectedKey ?? $this->fetchPublicKey($keyId);
+                if (!($key instanceof AsymmetricPublicKey)) {
+                    throw new InvalidKeyException(
+                        'Invalid public key.',
+                        ExceptionCode::PURPOSE_WRONG_FOR_KEY
+                    );
+                }
                 try {
                     $decoded = $protocol::verify($tainted, $key, $footer, $implicit);
                 } catch (Throwable $ex) {
@@ -557,6 +740,12 @@ class Parser extends PasetoBase
      */
     public function setKey(ReceivingKey $key, bool $checkPurpose = false): self
     {
+        if ($this->opaque && !($key instanceof ReceivingKeyRing)) {
+            throw new InvalidKeyException(
+                'Opaque tokens require a receiving key ring.',
+                ExceptionCode::PASETO_KEY_TYPE_ERROR
+            );
+        }
         if ($key instanceof ReceivingKeyRing) {
             $this->key = $key;
             return $this;

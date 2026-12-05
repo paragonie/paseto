@@ -30,16 +30,16 @@ use function random_bytes;
  */
 class Version3 implements ProtocolInterface
 {
-    const HEADER = 'v3';
-    const CIPHER_MODE = 'aes-256-ctr';
-    const HASH_ALGO = 'sha384';
-    const CURVE = 'P384';
+    const string HEADER = 'v3';
+    const string CIPHER_MODE = 'aes-256-ctr';
+    const string HASH_ALGO = 'sha384';
+    const string CURVE = 'P384';
 
-    const SYMMETRIC_KEY_BYTES = 32;
+    const int SYMMETRIC_KEY_BYTES = 32;
 
-    const NONCE_SIZE = 32;
-    const MAC_SIZE = 48;
-    const SIGN_SIZE = 96; // 384-bit ECDSA = 96-byte signature
+    const int NONCE_SIZE = 32;
+    const int MAC_SIZE = 48;
+    const int SIGN_SIZE = 96; // 384-bit ECDSA = 96-byte signature
 
     /**
      * Must be constructable with no arguments so an instance may be passed
@@ -55,7 +55,7 @@ class Version3 implements ProtocolInterface
     #[Override]
     public static function getSymmetricKeyByteLength(): int
     {
-        return (int) static::SYMMETRIC_KEY_BYTES;
+        return static::SYMMETRIC_KEY_BYTES;
     }
 
     /**
@@ -94,7 +94,7 @@ class Version3 implements ProtocolInterface
     #[Override]
     public static function header(): string
     {
-        return (string) static::HEADER;
+        return static::HEADER;
     }
 
     /**

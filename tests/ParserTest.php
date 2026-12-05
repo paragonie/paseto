@@ -3,19 +3,46 @@ declare(strict_types=1);
 namespace ParagonIE\Paseto\Tests;
 
 use Exception;
-use ParagonIE\ConstantTime\Hex;
-use ParagonIE\Paseto\{Builder, JsonToken, Parser, ProtocolCollection, ProtocolInterface, Purpose};
-use ParagonIE\Paseto\Exception\{EncodingException,
+use ParagonIE\ConstantTime\{
+    Base64UrlSafe,
+    Hex
+};
+use ParagonIE\Paseto\{
+    Builder,
+    JsonToken,
+    Parser,
+    ProtocolCollection,
+    ProtocolInterface,
+    Purpose
+};
+use ParagonIE\Paseto\Exception\{
+    EncodingException,
     InvalidKeyException,
     InvalidPurposeException,
     InvalidVersionException,
     PasetoException,
     RuleViolation,
-    SecurityException};
-use ParagonIE\Paseto\Keys\{Base\AsymmetricPublicKey, Base\AsymmetricSecretKey, Base\SymmetricKey};
-use ParagonIE\Paseto\Keys\Version4\{AsymmetricSecretKey as V4AsymmetricSecretKey, SymmetricKey as V4SymmetricKey};
-use ParagonIE\Paseto\Protocol\Version4;
-use ParagonIE\Paseto\Rules\{FooterJSON, NotExpired};
+    SecurityException
+};
+use ParagonIE\Paseto\Keys\Base\{
+    AsymmetricPublicKey,
+    AsymmetricSecretKey,
+    SymmetricKey
+};
+use ParagonIE\Paseto\Keys\Version4\{
+    AsymmetricSecretKey as V4AsymmetricSecretKey,
+    SymmetricKey as V4SymmetricKey
+};
+use ParagonIE\Paseto\Protocol\{
+    Version4,
+    Version5,
+    Version6
+};
+use PHPUnit\Framework\Attributes\DataProvider;
+use ParagonIE\Paseto\Rules\{
+    FooterJSON,
+    NotExpired
+};
 use PHPUnit\Framework\TestCase;
 use TypeError;
 
@@ -97,7 +124,6 @@ class ParserTest extends TestCase
         $V4parser = (new Parser())
             ->setPurpose(Purpose::local())
             ->setKey($V4key);
-
 
         $token = $parser->parse($serialized);
         $V4token = $V4parser->parse($serialized);
@@ -381,5 +407,43 @@ class ParserTest extends TestCase
 
         $token = $parser->parse($tainted);
         $this->assertInstanceOf(JsonToken::class, $token);
+    }
+
+    public static function malformedTokens(): array
+    {
+        $cases = [];
+        foreach ([new Version5(), new Version6()] as $protocol) {
+            $symmetric = $protocol::generateSymmetricKey();
+            $public = $protocol::generateAsymmetricSecretKey()->getPublicKey();
+            foreach (['local', 'public'] as $purpose) {
+                $minimum = $purpose === 'local' ? 32 + $protocol::MAC_SIZE : $protocol::SIGNATURE_SIZE;
+                $payloads = ['', '.', 'AA.', 'AA.AA.extra', 'AA=', 'A+', 'A/', 'A', 'AB', 'AA.AB', 'AA.=', "AA.\n",
+                    Base64UrlSafe::encodeUnpadded(str_repeat("\0", $minimum - 1))];
+                foreach ($payloads as $index => $payload) {
+                    $cases[$protocol::header() . " $purpose $index"] = [
+                        $protocol,
+                        $purpose,
+                        $purpose === 'local' ? $symmetric : $public,
+                        $protocol::header() . '.' . $purpose . '.' . $payload,
+                    ];
+                }
+            }
+        }
+        return $cases;
+    }
+
+    #[DataProvider('malformedTokens')]
+    public function testRejectMalformedToken(
+        Version5|Version6 $protocol,
+        string $purpose,
+        AsymmetricPublicKey|SymmetricKey $key,
+        string $token
+    ): void {
+        $this->expectException(PasetoException::class);
+        if ($purpose === 'local') {
+            $protocol::decrypt($token, $key);
+        } else {
+            $protocol::verify($token, $key);
+        }
     }
 }

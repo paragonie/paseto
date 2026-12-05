@@ -29,10 +29,10 @@ use function sodium_crypto_stream_xchacha20_xor;
 class Version4 implements ProtocolInterface
 {
     /** @const string HEADER */
-    const HEADER = 'v4';
-    const SYMMETRIC_KEY_BYTES = 32;
-    const NONCE_SIZE = 32;
-    const MAC_SIZE = 32;
+    const string HEADER = 'v4';
+    const int SYMMETRIC_KEY_BYTES = 32;
+    const int NONCE_SIZE = 32;
+    const int MAC_SIZE = 32;
 
     /**
      * Must be constructable with no arguments so an instance may be passed
@@ -48,7 +48,7 @@ class Version4 implements ProtocolInterface
     #[Override]
     public static function getSymmetricKeyByteLength(): int
     {
-        return (int) static::SYMMETRIC_KEY_BYTES;
+        return static::SYMMETRIC_KEY_BYTES;
     }
 
     /**
@@ -87,7 +87,7 @@ class Version4 implements ProtocolInterface
     #[Override]
     public static function header(): string
     {
-        return (string) static::HEADER;
+        return static::HEADER;
     }
 
     /**

@@ -6,16 +6,23 @@ use Closure;
 use DateInterval;
 use DateTime;
 use DateTimeInterface;
-use ParagonIE\Paseto\Exception\{EncodingException,
+use ParagonIE\Paseto\Exception\{
+    EncodingException,
     ExceptionCode,
     InvalidKeyException,
     InvalidPurposeException,
     NotFoundException,
-    PasetoException};
-use ParagonIE\Paseto\Keys\{Base\AsymmetricSecretKey, Base\SymmetricKey};
+    PasetoException
+};
+use ParagonIE\Paseto\Keys\Base\{
+    AsymmetricSecretKey,
+    SymmetricKey
+};
 use ParagonIE\Paseto\Parsing\NonExpiringSupport;
-use ParagonIE\Paseto\Protocol\Version4;
+use ParagonIE\Paseto\Protocol\Version6;
 use ParagonIE\Paseto\Traits\RegisteredClaims;
+use Random\RandomException;
+use SodiumException;
 use Throwable;
 use function is_null;
 use function is_string;
@@ -32,10 +39,13 @@ class Builder extends PasetoBase
     use NonExpiringSupport;
     use RegisteredClaims;
 
+    protected bool $opaque = false;
+    /** @var Closure(string): string|null */
+    protected ?Closure $keyIdExtractor = null;
     protected string $cached = '';
     protected string $implicitAssertions = '';
     /** @var Closure|null $unitTestEncrypter -- Do not use this. It's for unit testing! */
-    protected $unitTestEncrypter;
+    protected ?Closure $unitTestEncrypter = null;
     protected ?SendingKey $key = null;
     protected ?Purpose $purpose = null;
     protected ProtocolInterface $version;
@@ -59,7 +69,7 @@ class Builder extends PasetoBase
             $baseToken = new JsonToken();
         }
         if (!$protocol) {
-            $protocol = new Version4();
+            $protocol = new Version6();
         }
         $this->token = $baseToken;
         $this->version = $protocol;
@@ -81,9 +91,13 @@ class Builder extends PasetoBase
     public function fetchSecretKey(): AsymmetricSecretKey
     {
         if ($this->key instanceof SendingKeyRing) {
-            $footer = $this->token->getFooterArray();
-            $index = (string) static::KEY_ID_FOOTER_CLAIM;
-            $keyId = (string) ($footer[$index] ?? '');
+            $keyId = $this->extractKeyIdFromFooter($this->token->getFooter());
+            if ($this->opaque && $keyId === '') {
+                throw new InvalidKeyException(
+                    'Opaque tokens require a key ID.',
+                    ExceptionCode::KEY_NOT_IN_KEYRING
+                );
+            }
             $key = $this->key->fetchKey($keyId);
         } else {
             $key = $this->key;
@@ -110,9 +124,13 @@ class Builder extends PasetoBase
     public function fetchSymmetricKey(): SymmetricKey
     {
         if ($this->key instanceof SendingKeyRing) {
-            $footer = $this->token->getFooterArray();
-            $index = (string) static::KEY_ID_FOOTER_CLAIM;
-            $keyId = (string) ($footer[$index] ?? '');
+            $keyId = $this->extractKeyIdFromFooter($this->token->getFooter());
+            if ($this->opaque && $keyId === '') {
+                throw new InvalidKeyException(
+                    'Opaque tokens require a key ID.',
+                    ExceptionCode::KEY_NOT_IN_KEYRING
+                );
+            }
             $key = $this->key->fetchKey($keyId);
         } else {
             $key = $this->key;
@@ -162,6 +180,79 @@ class Builder extends PasetoBase
             return [];
         }
         return (array) json_decode($this->implicitAssertions, true);
+    }
+
+    /** Enable headerless serialization only when a sending key ring is configured. */
+    public function setOpaque(bool $opaque = true): self
+    {
+        if ($opaque && !($this->key instanceof SendingKeyRing)) {
+            throw new InvalidKeyException(
+                'Opaque tokens require a sending key ring.',
+                ExceptionCode::PASETO_KEY_TYPE_ERROR
+            );
+        }
+        $this->opaque = $opaque;
+        $this->cached = '';
+        return $this;
+    }
+
+    /**
+     * @throws InvalidKeyException
+     */
+    public function withOpaque(bool $opaque = true): self
+    {
+        return (clone $this)->setOpaque($opaque);
+    }
+
+    public function isOpaque(): bool
+    {
+        return $this->opaque;
+    }
+
+    /**
+     * Configure an application-specific footer key ID encoding.
+     *
+     * @param callable(string): string $extractor
+     */
+    public function setKeyIdExtractor(callable $extractor): self
+    {
+        $this->keyIdExtractor = $extractor(...);
+        $this->cached = '';
+        return $this;
+    }
+
+    /**
+     * @throws EncodingException
+     * @throws PasetoException
+     */
+    protected function extractKeyIdFromFooter(string $footer): string
+    {
+        if ($this->keyIdExtractor !== null) {
+            return ($this->keyIdExtractor)($footer);
+        }
+        if ($this->opaque) {
+            return Util::extractFooterKeyId($footer, static::KEY_ID_FOOTER_CLAIM);
+        }
+        $decoded = (new JsonToken())->setFooter($footer)->getFooterArray();
+        return (string) ($decoded[static::KEY_ID_FOOTER_CLAIM] ?? '');
+    }
+
+    /**
+     * @throws EncodingException
+     */
+    protected function serializeToken(string $token): string
+    {
+        if (!$this->opaque) {
+            return $token;
+        }
+        $parts = explode('.', $token);
+        if (count($parts) !== 4 || $parts[2] === '' || $parts[3] === '') {
+            throw new EncodingException(
+                'Opaque tokens require a payload and footer.',
+                ExceptionCode::INVALID_NUMBER_OF_PIECES
+            );
+        }
+        return $parts[2] . '.' . $parts[3];
     }
 
     /**
@@ -462,8 +553,15 @@ class Builder extends PasetoBase
      */
     public function setKey(SendingKey $key, bool $checkPurpose = false): self
     {
+        if ($this->opaque && !($key instanceof SendingKeyRing)) {
+            throw new InvalidKeyException(
+                'Opaque tokens require a sending key ring.',
+                ExceptionCode::PASETO_KEY_TYPE_ERROR
+            );
+        }
         if ($key instanceof SendingKeyRing) {
             /** We'll need to do more checks at build time {@link toString()} */
+            $this->cached = '';
             $this->key = $key;
             return $this;
         }
@@ -573,7 +671,7 @@ class Builder extends PasetoBase
     public function setVersion(?ProtocolInterface $version = null): self
     {
         if (!$version) {
-            $version = new Version4();
+            $version = new Version6();
         }
         $this->version = $version;
         return $this;
@@ -584,7 +682,15 @@ class Builder extends PasetoBase
      *
      * @return string
      *
+     * @throws EncodingException
+     * @throws Exception\InvalidVersionException
+     * @throws Exception\SecurityException
+     * @throws InvalidKeyException
+     * @throws InvalidPurposeException
+     * @throws NotFoundException
      * @throws PasetoException
+     * @throws RandomException
+     * @throws SodiumException
      */
     public function toString(): string
     {
@@ -603,6 +709,18 @@ class Builder extends PasetoBase
                 ExceptionCode::PURPOSE_NOT_DEFINED
             );
         }
+        if ($this->opaque && !($this->key instanceof SendingKeyRing)) {
+            throw new InvalidKeyException(
+                'Opaque tokens require a sending key ring.',
+                ExceptionCode::PASETO_KEY_TYPE_ERROR
+            );
+        }
+        if ($this->opaque && $this->token->getFooter() === '') {
+            throw new EncodingException(
+                'Opaque tokens require a footer with a key ID.',
+                ExceptionCode::FOOTER_JSON_ERROR
+            );
+        }
         // Mutual sanity checks
         $this->setKey($this->key, true);
         $this->setPurpose($this->purpose, true);
@@ -613,7 +731,7 @@ class Builder extends PasetoBase
         if (!$this->nonExpiring && !array_key_exists('exp', $claimsArray)) {
             $claimsArray['exp'] = (new DateTime('NOW'))
                 ->add(new DateInterval('PT01H'))
-                ->format(DateTime::ATOM);
+                ->format(DateTimeInterface::ATOM);
         }
         $claims = json_encode($claimsArray, JSON_FORCE_OBJECT);
         assert(is_string($claims));
@@ -644,22 +762,22 @@ class Builder extends PasetoBase
                     /** @var ProtocolInterface */
                     $protocol = ($this->unitTestEncrypter)($protocol);
                 }
-                $this->cached = $protocol::encrypt(
+                $this->cached = $this->serializeToken($protocol::encrypt(
                     $claims,
                     $key,
                     $this->token->getFooter(),
                     $implicit
-                );
+                ));
                 return $this->cached;
             case Purpose::public():
                 $key = $this->fetchSecretKey();
                 try {
-                    $this->cached = $protocol::sign(
+                    $this->cached = $this->serializeToken($protocol::sign(
                         $claims,
                         $key,
                         $this->token->getFooter(),
                         $implicit
-                    );
+                    ));
                     return $this->cached;
                 } catch (Throwable $ex) {
                     throw new PasetoException(
@@ -871,7 +989,16 @@ class Builder extends PasetoBase
 
     /**
      * @return string
+     *
+     * @throws EncodingException
+     * @throws Exception\InvalidVersionException
+     * @throws Exception\SecurityException
+     * @throws InvalidKeyException
+     * @throws InvalidPurposeException
+     * @throws NotFoundException
      * @throws PasetoException
+     * @throws RandomException
+     * @throws SodiumException
      */
     public function __toString(): string
     {

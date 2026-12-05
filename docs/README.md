@@ -7,6 +7,8 @@ If you're not already familiar with PASETO, you can learn more about its feature
 Most of the supporting documentation has been moved to the
 [PASETO specification](https://github.com/paseto-standard/paseto-spec) repository.
 
+For PASETO v5 and v6, see [the version-specific guide](Versions5And6.md).
+
 ## How to use the PHP library
 
 The first thing you should know about this library is it tries to accomplish
@@ -219,3 +221,61 @@ $token = $builder->toString();
 $parser->setKey($rcvKeyRing);
 $valid = $parser->parse($token);
 ```
+
+## Opt-in opaque tokens
+
+Builders and Parsers support opaque tokens for all supported versions and both
+purposes. Opacity is disabled by default and requires a key ring, even when it
+contains only one key. Include a non-empty string key ID in the footer before
+building a token:
+
+```php
+use ParagonIE\Paseto\{Builder, Parser, ProtocolCollection, Purpose, SendingKeyRing};
+use ParagonIE\Paseto\Protocol\Version6;
+
+$key = Version6::generateSymmetricKey();
+$sending = (new SendingKeyRing())->setVersion(new Version6())->addKey('1', $key);
+$receiving = $sending->deriveReceivingKeyRing();
+
+$builder = Builder::getLocalWithKeyRing($sending)
+    ->setFooterArray(['kid' => '1'])
+    ->setSubject('example')
+    ->setOpaque();
+$token = $builder->toString(); // payload.footer
+
+$parser = (new Parser(ProtocolCollection::v6(), Purpose::local(), $receiving))
+    ->setOpaque();
+$claims = $parser->parse($token);
+```
+
+Use `Builder::getPublicWithKeyRing()` and a signing key for public tokens. Opacity
+omits the serialized header; it does not encrypt a public token's payload. The
+normal header and exact footer bytes remain authenticated. The parser selects
+one key by ID, reconstructs that key's header, and enforces its configured
+version, purpose, implicit assertions, and validation rules. An enabled parser
+also accepts ordinary tokens, applying their original header checks.
+
+`setOpaque(false)` restores ordinary serialization or rejects opaque input.
+`Builder::withOpaque()` configures a clone. Enabling opacity without a key ring,
+replacing the ring with a standalone key while enabled, and missing, ambiguous,
+or unknown opaque key IDs all fail. Key lookup never falls back to a default key.
+
+JSON footers use `kid` by default. For another footer encoding, configure the same
+`setKeyIdExtractor(callable)` on both Builder and Parser. The callback accepts the
+raw footer and must validate its format and return its unique string key ID.
+For example:
+
+```php
+$extractKeyId = static function (string $footer): string {
+    if (!str_starts_with($footer, 'key:')) {
+        throw new \InvalidArgumentException('Invalid footer format.');
+    }
+    return substr($footer, 4);
+};
+$builder->setKeyIdExtractor($extractKeyId)->setFooter('key:1');
+$parser->setKeyIdExtractor($extractKeyId);
+```
+
+The default JSON extractor applies the parser's length, claim-count, and depth
+limits before decoding. Custom extractors receive a footer only after its length
+limit has been checked; they must validate any structured content they decode.

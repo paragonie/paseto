@@ -6,6 +6,7 @@ use ParagonIE\Paseto\Exception\{
     ExceptionCode,
     PasetoException
 };
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class ExceptionHelpfulTest extends TestCase
@@ -59,6 +60,7 @@ class ExceptionHelpfulTest extends TestCase
     /**
      * @dataProvider codeProvider
      */
+    #[DataProvider('codeProvider')]
     public function testException(int $code): void
     {
         try {

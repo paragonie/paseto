@@ -11,9 +11,13 @@ use Override;
 use ParagonIE\Paseto\Keys\Base\AsymmetricPublicKey as BaseAsymmetricPublicKey;
 use ParagonIE\Paseto\Keys\Version3\AsymmetricPublicKey as V3AsymmetricPublicKey;
 use ParagonIE\Paseto\Keys\Version4\AsymmetricPublicKey as V4AsymmetricPublicKey;
+use ParagonIE\Paseto\Keys\Version5\AsymmetricPublicKey as V5AsymmetricPublicKey;
+use ParagonIE\Paseto\Keys\Version6\AsymmetricPublicKey as V6AsymmetricPublicKey;
 use ParagonIE\Paseto\Protocol\{
     Version3,
-    Version4
+    Version4,
+    Version5,
+    Version6
 };
 use ParagonIE\Paseto\ProtocolInterface;
 use Exception;
@@ -36,6 +40,12 @@ class AsymmetricPublicKey extends BaseAsymmetricPublicKey
     #[Override]
     public function encode(): string
     {
+        if ($this->protocol instanceof Version5) {
+            return (new V5AsymmetricPublicKey($this->key))->encode();
+        }
+        if ($this->protocol instanceof Version6) {
+            return (new V6AsymmetricPublicKey($this->key))->encode();
+        }
         if ($this->protocol instanceof Version3) {
             return (new V3AsymmetricPublicKey($this->key))->encode();
         }
@@ -53,6 +63,12 @@ class AsymmetricPublicKey extends BaseAsymmetricPublicKey
     #[Override]
     public function encodePem(): string
     {
+        if ($this->protocol instanceof Version5) {
+            return (new V5AsymmetricPublicKey($this->key))->encodePem();
+        }
+        if ($this->protocol instanceof Version6) {
+            return (new V6AsymmetricPublicKey($this->key))->encodePem();
+        }
         if ($this->protocol instanceof Version3) {
             return (new V3AsymmetricPublicKey($this->key))->encodePem();
         }
@@ -71,6 +87,12 @@ class AsymmetricPublicKey extends BaseAsymmetricPublicKey
     #[Override]
     public function toHexString(): string
     {
+        if ($this->protocol instanceof Version5) {
+            return (new V5AsymmetricPublicKey($this->key))->toHexString();
+        }
+        if ($this->protocol instanceof Version6) {
+            return (new V6AsymmetricPublicKey($this->key))->toHexString();
+        }
         if ($this->protocol instanceof Version3) {
             return (new V3AsymmetricPublicKey($this->key))->toHexString();
         }
