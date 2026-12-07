@@ -74,8 +74,12 @@ final class PasetoMessage
             }
         }
         $header = new Header($pieces[0], $pieces[1]);
-        $payload = Base64UrlSafe::decodeNoPadding($pieces[2]);
-        $footer = $count > 3 ? Base64UrlSafe::decodeNoPadding($pieces[3]) : '';
+        try {
+            $payload = Base64UrlSafe::decodeNoPadding($pieces[2]);
+            $footer = $count > 3 ? Base64UrlSafe::decodeNoPadding($pieces[3]) : '';
+        } catch (\Throwable $ex) {
+            throw new SecurityException('Invalid token encoding.', ExceptionCode::INVALID_BASE64URL, $ex);
+        }
 
         return new self($header, $payload, $footer);
     }
