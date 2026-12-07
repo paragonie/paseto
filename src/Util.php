@@ -21,10 +21,10 @@ use function array_pop,
     hash_equals,
     implode,
     pack,
-    preg_replace,
     preg_match_all,
     sodium_memzero,
-    str_replace;
+    str_replace,
+    strlen;
 use ParagonIE_Sodium_Core_Util as SodiumUtil;
 
 /**
@@ -44,23 +44,26 @@ abstract class Util
      */
     public static function calculateJsonDepth(string $json): int
     {
-        // Remove quotes quotes first:
-        $stripped = str_replace('\"', '', $json);
-
-        // Remove whitespace:
-        $stripped = preg_replace('/\s+/', '', $stripped);
-        if ($stripped === null) {
-            throw new EncodingException('Invalid JSON string provided', ExceptionCode::INVALID_JSON);
+        // Keep only the brackets that are outside of JSON strings. Walking the string
+        // (rather than pattern-matching it) handles escapes correctly, e.g. a string
+        // ending in an escaped backslash, and empty keys or values.
+        $stripped = '';
+        $len = strlen($json);
+        $inString = false;
+        for ($i = 0; $i < $len; ++$i) {
+            $c = $json[$i];
+            if ($inString) {
+                if ($c === '\\') {
+                    ++$i;
+                } elseif ($c === '"') {
+                    $inString = false;
+                }
+            } elseif ($c === '"') {
+                $inString = true;
+            } elseif ($c === '{' || $c === '}' || $c === '[' || $c === ']') {
+                $stripped .= $c;
+            }
         }
-
-        // Strip everything out of quotes:
-        $stripped = preg_replace('#"[^"]+"([:,}\]])#', '$1', $stripped);
-        if ($stripped === null) {
-            throw new EncodingException('Invalid JSON string provided', ExceptionCode::INVALID_JSON);
-        }
-
-        // Remove everything that isn't a map or list definition
-        $stripped = preg_replace('#[^\[\]{}]#', '', $stripped);
 
         $previous = '';
         $depth = 1;

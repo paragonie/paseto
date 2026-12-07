@@ -30,6 +30,10 @@ class UtilTest extends TestCase
         $this->assertSame(2, Util::calculateJsonDepth('{"abc":"{\"test\":\"foo\"}"}'));
         $this->assertSame(3, Util::calculateJsonDepth('{"abc":"{\"test\":\"foo\"}","def":[{"abc":"def"}]}'));
         $this->assertSame(3, Util::calculateJsonDepth('{"abc":"{\"test\":\"foo\"}" ,"def":[{"abc":"def"}]}'));
+        // Brackets inside strings are ignored, including after an escaped backslash and with empty keys
+        $this->assertSame(2, Util::calculateJsonDepth('{"k":"}\\\\"}'));
+        $this->assertSame(2, Util::calculateJsonDepth('{"":"}"}'));
+        $this->assertSame(2, Util::calculateJsonDepth('{"a":"[[[[","b":"]]]]"}'));
         $depth = random_int(1024, 8192);
         $this->assertSame(
             $depth + 1,
