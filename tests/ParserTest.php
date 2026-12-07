@@ -446,4 +446,35 @@ class ParserTest extends TestCase
             $protocol::verify($token, $key);
         }
     }
+
+    public static function badBase64Tokens(): array
+    {
+        return [
+            'invalid character in payload' => ['v4.local.!!!!'],
+            'padding in payload' => ['v4.local.AAA='],
+            'impossible payload length' => ['v4.local.A'],
+            'invalid character in public payload' => ['v4.public.@@@@'],
+            'invalid character in footer' => ['v4.local.AAAAAAAA.!!'],
+            'padding in footer' => ['v4.local.AAAAAAAA.AAAA='],
+        ];
+    }
+
+    #[DataProvider('badBase64Tokens')]
+    public function testMalformedBase64IsPasetoException(string $tainted): void
+    {
+        $local = new Parser(ProtocolCollection::v4(), Purpose::local(), Version4::generateSymmetricKey());
+        $public = new Parser(
+            ProtocolCollection::v4(),
+            Purpose::public(),
+            Version4::generateAsymmetricSecretKey()->getPublicKey()
+        );
+        foreach ([$local, $public] as $parser) {
+            try {
+                $parser->parse($tainted);
+                $this->fail('Expected a PasetoException');
+            } catch (PasetoException $ex) {
+                $this->assertInstanceOf(PasetoException::class, $ex);
+            }
+        }
+    }
 }
