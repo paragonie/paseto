@@ -637,11 +637,15 @@ class Parser extends PasetoBase
 
         /** @var array<string, mixed>|bool $claims */
         $claims = json_decode($decoded, true, ($this->maxClaimDepth ?? 512));
-        if (!is_array($claims)) {
+        $firstByte = strspn($decoded, " \t\r\n");
+        if (!is_array($claims) || $decoded[$firstByte] !== '{') {
             throw new EncodingException(
-                'Not a JSON token.',
+                'Claims must be a JSON object.',
                 ExceptionCode::PAYLOAD_JSON_ERROR
             );
+        }
+        if (self::hasDuplicateClaimNames($decoded)) {
+            throw new EncodingException('Duplicate JSON member name.', ExceptionCode::PAYLOAD_JSON_ERROR);
         }
 
         // Let's build the token object.
@@ -654,6 +658,44 @@ class Parser extends PasetoBase
             $this->validate($token, true);
         }
         return $token;
+    }
+
+    /**
+     * Check the original JSON after syntax validation. json_decode() has
+     * already collapsed repeated members in the associative array.
+     */
+    private static function hasDuplicateClaimNames(string $json): bool
+    {
+        $seen = [];
+        $length = strlen($json);
+        for ($i = 0; $i < $length; ++$i) {
+            if ($json[$i] === '{') {
+                $seen[] = [];
+            } elseif ($json[$i] === '}') {
+                array_pop($seen);
+            } elseif ($json[$i] === '"') {
+                $start = $i;
+                ++$i;
+                while ($json[$i] !== '"') {
+                    if ($json[$i] === '\\') {
+                        ++$i;
+                    }
+                    ++$i;
+                }
+                $next = $i + 1 + strspn($json, " \t\r\n", $i + 1);
+                if (($json[$next] ?? '') === ':') {
+                    // Equivalent JSON escapes denote the same member name.
+                    /** @var string $name */
+                    $name = json_decode(substr($json, $start, $i - $start + 1));
+                    $object = count($seen) - 1;
+                    if (isset($seen[$object][$name])) {
+                        return true;
+                    }
+                    $seen[$object][$name] = true;
+                }
+            }
+        }
+        return false;
     }
 
     /**

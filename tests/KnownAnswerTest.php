@@ -120,6 +120,11 @@ class KnownAnswerTest extends TestCase
                 continue;
             }
 
+            $this->assertInstanceOf(
+                \stdClass::class,
+                json_decode($test['payload'], false, 512, JSON_THROW_ON_ERROR),
+                $test['name']
+            );
             if (isset($test['key'])) {
                 // Reproduce local tokens exactly using the supplied random token nonce.
                 $encoded = $fixedEncrypt(
