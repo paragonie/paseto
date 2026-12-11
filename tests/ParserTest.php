@@ -52,6 +52,38 @@ use TypeError;
  */
 class ParserTest extends TestCase
 {
+    public static function invalidClaims(): array
+    {
+        return [
+            'empty plaintext' => [''],
+            'unstructured text' => ["PASETO ☃\0message"],
+            'null' => ['null'],
+            'array' => ['[{"a":1}]'],
+            'empty array' => ['[]'],
+            'duplicate member' => ['{"a":1,"a":2}'],
+            'nested escaped duplicate' => ['{"items":[{"a":1,"\u0061" :2}]}'],
+        ];
+    }
+
+    #[DataProvider('invalidClaims')]
+    public function testRejectsInvalidClaims(string $payload): void
+    {
+        $key = new SymmetricKey(str_repeat('K', 32), new Version6());
+        $token = Version6::encrypt($payload, $key);
+        $this->expectException(EncodingException::class);
+        Parser::getLocal($key, ProtocolCollection::v6())->parse($token, true);
+    }
+
+    public function testClaimNamesAreScopedToTheirObject(): void
+    {
+        $key = new SymmetricKey(str_repeat('K', 32), new Version5());
+        $claims = ['items' => [['a' => 1], ['a' => '}", {']], 'a' => "PASETO ☃\0message"];
+        $payload = " \n" . json_encode($claims, JSON_THROW_ON_ERROR);
+        $token = Version5::encrypt($payload, $key);
+        $parsed = Parser::getLocal($key, ProtocolCollection::v5())->parse($token, true);
+        $this->assertSame($claims, $parsed->getClaims());
+    }
+
     /**
      * @throws Exception
      */
