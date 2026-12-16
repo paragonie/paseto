@@ -20,7 +20,7 @@ contents. For these systems, public-key encryption has been defined in a PASETO
 extension called [PASERK](https://github.com/paseto-standard/paserk).
 
 Since there are 6 versions of PASETO, and each version has 2 purposes available, that
-means only 8 possible PASETOs can exist in the wild (where version and purpose are
+means only 12 possible PASETOs can exist in the wild (where version and purpose are
 joined by a period character).
 
 * v1.local
@@ -48,7 +48,7 @@ the fact that the header is always authenticated, and the suffix exists in the h
 
 In PASETO, the Version and Purpose are a part of the cryptographic material's identity
 (not just its raw bytes). That means that each key can be used with at most one of the
-8 combinations of version and purpose.
+12 combinations of version and purpose.
 
 The Builder and Parser features similarly expect a specific version and purpose to be
 defined.
