@@ -17,7 +17,7 @@ class ReceivingKeyRing implements KeyRingInterface, ReceivingKey
 
     const string KEY_TYPE = ReceivingKey::class;
 
-    /** @var array<string, ReceivingKey> */
+    /** @var array<array-key, ReceivingKey> */
     protected array $keys = [];
 
     /**

@@ -88,6 +88,22 @@ class MultiKeyTest extends TestCase
         }
     }
 
+    /**
+     * @throws Exception
+     */
+    public function testDeriveReceivingKeyRingWithNumericStringIds(): void
+    {
+        $local = Version4::generateSymmetricKey();
+        $signing = Version4::generateAsymmetricSecretKey();
+        $sending = (new SendingKeyRing())
+            ->addKey('0', $local)
+            ->addKey('1', $signing);
+
+        $receiving = $sending->deriveReceivingKeyRing();
+        $this->assertSame($local, $receiving->fetchKey('0'));
+        $this->assertSame($signing->getPublicKey()->raw(), $receiving->fetchKey('1')->raw());
+    }
+
     public static function opacityCases(): array
     {
         $cases = [];

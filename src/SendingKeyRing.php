@@ -16,7 +16,7 @@ class SendingKeyRing implements KeyRingInterface, SendingKey
 
     const string KEY_TYPE = SendingKey::class;
 
-    /** @var array<string, SendingKey> */
+    /** @var array<array-key, SendingKey> */
     protected array $keys = [];
 
     /**
@@ -53,11 +53,10 @@ class SendingKeyRing implements KeyRingInterface, SendingKey
          * @var SymmetricKey|AsymmetricSecretKey $key
          */
         foreach ($this->keys as $keyId => $key) {
-            if ($key instanceof AsymmetricSecretKey) {
-                $ret->addKey($keyId, $key->getPublicKey());
-            } else {
-                $ret->addKey($keyId, $key);
-            }
+            $receivingKey = $key instanceof AsymmetricSecretKey
+                ? $key->getPublicKey()
+                : $key;
+            $ret->addKey((string) $keyId, $receivingKey);
         }
         return $ret;
     }

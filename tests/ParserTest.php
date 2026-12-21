@@ -107,7 +107,7 @@ class ParserTest extends TestCase
             $this->assertInstanceOf(InvalidKeyException::class, $ex);
         }
 
-        // We have a v1.local parser, the token's version should be invalid:
+        // We have a v3.local parser, the token's version should be invalid:
         $parser = new Parser(
             ProtocolCollection::v3(),
             Purpose::local(),
