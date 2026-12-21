@@ -7,34 +7,41 @@ If you're not already familiar with PASETO, you can learn more about its feature
 Most of the supporting documentation has been moved to the
 [PASETO specification](https://github.com/paseto-standard/paseto-spec) repository.
 
-For PASETO v5 and v6, see [the version-specific guide](Versions5And6.md).
-
 ## How to use the PHP library
 
-The first thing you should know about this library is it tries to accomplish
-type-safety by wrapping cryptographic keys inside of objects. For example:
+You can install this library with `composer require paragonie/paseto`. We'll assume you've already loaded 
+`vendor/autoload.php` in the examples below.
+
+The first thing you should know about this library is that we wrap cryptographic keys in objects for type safety. 
+Let's generate some keys for PASETO v4.
 
 ```php
 <?php
-use ParagonIE\Paseto\Keys\{Base\AsymmetricSecretKey,Base\SymmetricKey};
+use ParagonIE\Paseto\Protocol\Version4;
 
-$privateKey = new AsymmetricSecretKey(sodium_crypto_sign_keypair());
+$privateKey = Version4::generateAsymmetricSecretKey();
 $publicKey = $privateKey->getPublicKey();
-
-$sharedKey = new SymmetricKey(random_bytes(32));
+$sharedKey = Version4::generateSymmetricKey();
 ```
 
-You can access the key's internal strings by invoking `$key->raw()`.
+You'd use `$privateKey` to sign a `v4.public` token and `$publicKey` to verify it. If you accidentally pass `$sharedKey`
+to `Version4::sign()`, you'll get a `TypeError`. That key is for `v4.local`.
+
+You can get the raw key material by calling `$key->raw()`.
 
 ## Storing asymmetric keys
 
-If you need to store the keys on your server, you can encode/decode the key.
+If you need to store your keys on your server, you can Base64url-encode them. You'll still need to keep the private key 
+secret.
+
+When you decode the keys, make sure you use the classes for the same version of PASETO you used to generate them. In our
+case, that's v4.
 
 ```php
 <?php
-use ParagonIE\Paseto\Keys\Base\{AsymmetricPublicKey, AsymmetricSecretKey};
+use ParagonIE\Paseto\Keys\Version4\{AsymmetricPublicKey, AsymmetricSecretKey};
 
-$privateKey = new AsymmetricSecretKey(sodium_crypto_sign_keypair());
+$privateKey = AsymmetricSecretKey::generate();
 $publicKey = $privateKey->getPublicKey();
 
 $privateKeyEncoded = $privateKey->encode();
@@ -44,13 +51,14 @@ $privateKeyDecoded = AsymmetricSecretKey::fromEncodedString($privateKeyEncoded);
 $publicKeyDecoded = AsymmetricPublicKey::fromEncodedString($publicKeyEncoded);
 ```
 
-Or export as PEM format, and reimport from PEM.
+You can also export your v4 keys as PEM and import them again. (If you're using v5 or v6, stick with Base64url. Those
+key classes don't support PEM.)
 
 ```php
 <?php
-use ParagonIE\Paseto\Keys\Base\{AsymmetricPublicKey, AsymmetricSecretKey};
+use ParagonIE\Paseto\Keys\Version4\{AsymmetricPublicKey, AsymmetricSecretKey};
 
-$privateKey = new AsymmetricSecretKey(sodium_crypto_sign_keypair());
+$privateKey = AsymmetricSecretKey::generate();
 $publicKey = $privateKey->getPublicKey();
 
 $privateKeyEncoded = $privateKey->encodePem();
@@ -60,176 +68,123 @@ $privateKeyDecoded = AsymmetricSecretKey::importPem($privateKeyEncoded);
 $publicKeyDecoded = AsymmetricPublicKey::importPem($publicKeyEncoded);
 ```
 
-No version of the protocol will let you misuse a key by accident.
-This will generate a `TypeError`:
-
-```php
-<?php
-use ParagonIE\Paseto\Keys\Base\SymmetricKey;use ParagonIE\Paseto\Protocol\Version4;
-
-/**
- * We assume the same key $sharedKey was used from above.
- * @var SymmetricKey $sharedKey
- */
-
-$token = Version4::sign('some arbitrary data', $sharedKey);
-```
-
 ## Building and Verifying Pasetos
 
-The simplest use-case is to use shared-key authentication
-to achieve tamper-resistant tokens:
+Let's build a `v4.local` token that expires tomorrow. Since we're passing `Builder::getLocal()` a v4 key, we don't have 
+to specify the version again.
 
 ```php
 <?php
-use ParagonIE\Paseto\Builder;use ParagonIE\Paseto\Keys\Base\SymmetricKey;use ParagonIE\Paseto\Protocol\Version4;use ParagonIE\Paseto\Purpose;
+use ParagonIE\Paseto\Builder;
+use ParagonIE\Paseto\Protocol\Version4;
 
-/**
- * We assume the same key $sharedKey was used from above.
- * @var SymmetricKey $sharedKey
- */
-$token = Builder::getLocal($sharedKey, new Version4);
-
-$token = (new Builder())
-    ->setKey($sharedKey)
-    ->setVersion(new Version4)
-    ->setPurpose(Purpose::local())
-    // Set it to expire in one day
+$sharedKey = Version4::generateSymmetricKey();
+$token = Builder::getLocal($sharedKey)
+    ->setIssuer('example.com')
     ->setIssuedAt()
     ->setNotBefore()
-    ->setExpiration(
-        (new DateTime())->add(new DateInterval('P01D'))
-    )
-    // Store arbitrary data
+    ->setExpiration(new DateTimeImmutable('+1 day'))
     ->setClaims([
         'example' => 'Hello world',
         'security' => 'Now as easy as PIE'
-    ]);
-echo $token; // Converts automatically to a string
+    ])
+    ->toString();
 ```
 
 ### Decoding tokens
 
-First, you need to define your `Parser` rules.
+Which versions of the protocol do you wish to allow? If you're only using v4 in your app, you can tell the `Parser` that
+with `ProtocolCollection::v4()`.
 
-* Which versions of the protocol do you wish to allow? If you're only
-  using v2 in your app, you should specify this.
+We'll use the same `$sharedKey` and `$token` from above, and check that the token is valid now and was issued by 
+`example.com`.
 
 ```php
 <?php
-use ParagonIE\Paseto\Exception\PasetoException;use ParagonIE\Paseto\JsonToken;use ParagonIE\Paseto\Keys\Base\SymmetricKey;use ParagonIE\Paseto\Parser;use ParagonIE\Paseto\ProtocolCollection;use ParagonIE\Paseto\Purpose;use ParagonIE\Paseto\Rules\{IssuedBy,ValidAt};
+use ParagonIE\Paseto\Exception\PasetoException;
+use ParagonIE\Paseto\{Parser, ProtocolCollection};
+use ParagonIE\Paseto\Rules\{IssuedBy, ValidAt};
 
-/**
- * We assume the same key $sharedKey was used from above.
- * $providedToken is $token (as a string) from the previous snippet.
- *
- * @var string $providedToken
- * @var SymmetricKey $sharedKey
- */
 $parser = Parser::getLocal($sharedKey, ProtocolCollection::v4())
-    ->addRule(new ValidAt)
-    ->addRule(new IssuedBy('issuer defined during creation'));
-
-// This is the same as:
-$parser = new Parser
-    ->setKey($sharedKey)
-    // Adding rules to be checked against the token
-    ->addRule(new ValidAt)
-    ->addRule(new IssuedBy('issuer defined during creation'))
-    ->setPurpose(Purpose::local())
-    // Only allow version 4
-    ->setAllowedVersions(ProtocolCollection::v4());
+    ->addRule(new ValidAt())
+    ->addRule(new IssuedBy('example.com'));
 
 try {
-    $token = $parser->parse($providedToken);
+    $claims = $parser->parse($token);
 } catch (PasetoException $ex) {
-    /* Handle invalid token cases here. */
+    // Reject the token.
+    return;
 }
-var_dump($token instanceof JsonToken);
-// bool(true)
+
+echo $claims->get('example'); // Hello world
 ```
 
 ## Key Rings
 
 A key ring is a set of named cryptographic keys.
 
-> Support for key rings is **totally optional.** If you don't need them, don't build support for them
-in your application. If you do need support for them, we've provided a first-class implementation.
+> Key rings are **totally optional** for ordinary PASETOs. If you don't need them, don't build support for them in your 
+> application.
 
-Key rings are useful for integrating with multiple third-party identity providers, or adding
-mechanisms to enforce key-rotation with a window of overlap between two keys.
+For example, if you're rotating keys, you might want to keep accepting tokens issued with the old key until they expire. 
+Or you might need to accept tokens from several different identity providers.
 
-Here's an example:
+You can restrict a `ReceivingKeyRing` to a given version and purpose. Here we're only accepting `v4.public` tokens.
 
 ```php
 <?php
-use ParagonIE\Paseto\Keys\Base\AsymmetricPublicKey;use ParagonIE\Paseto\Keys\Base\SymmetricKey;use ParagonIE\Paseto\Protocol\Version4;use ParagonIE\Paseto\Purpose;use ParagonIE\Paseto\ReceivingKeyRing;
+use ParagonIE\Paseto\{Purpose, ReceivingKeyRing};
+use ParagonIE\Paseto\Protocol\Version4;
 
-/**
- * @var SymmetricKey $localKey
- * @var AsymmetricPublicKey $pk1
- * @var AsymmetricPublicKey $pk2
- */
-$keyring = new ReceivingKeyRing
-    ->setVersion(new Version4)
+$pk1 = Version4::generateAsymmetricSecretKey()->getPublicKey();
+$pk2 = Version4::generateAsymmetricSecretKey()->getPublicKey();
+
+$receiving = (new ReceivingKeyRing())
+    ->setVersion(new Version4())
     ->setPurpose(Purpose::public())
     ->addKey('gandalf0', $pk1)
     ->addKey('legolas1', $pk2);
-
-$otherKeyring = new ReceivingKeyRing
-    ->setVersion(new Version4)
-    ->setPurpose(Purpose::local())
-    ->addKey('boromir2', $localKey);
 ```
 
-As you can see, each `KeyRing` object can be locked down to a given version and purpose.
-If you try to add an `AsymmetricPublicKey` to `$otherKeyring`, it will throw an exception.
-
-```
-$otherKeyring->addKey('gandalf0', $pk1); // throws
-```
-
-There is also a `SendingKeyRing` class, which behaves mostly the same way as `ReceivingKeyRing`,
-but only allows Sending Keys (`SymmetricKey`, `AsymmetricSecretKey`).
+If you try to add a symmetric key to `$receiving`, you'll get an exception.
 
 ### Using Key Rings in Builders and Parsers
 
-The Parser and Builder classes both support Key Rings without additional logic necessary.
-Users are only responsible for correctly configuring their Key Ring to specify which version
-and purpose is permitted.
+You can add symmetric keys and private signing keys to a `SendingKeyRing`. Calling `deriveReceivingKeyRing()` gives you 
+a `ReceivingKeyRing` with the same symmetric keys and the public key for each signing key.
+
+How do the `Builder` and `Parser` know which key to use? By default, they look for `kid` in the JSON footer. In this 
+example, the key's name is `boromir2`.
 
 ```php
 <?php
-use ParagonIE\Paseto\{
-    Builder,
-    Parser,
-    ReceivingKeyRing,
-    SendingKeyRing
-};
-/**
- * @var Builder $builder
- * @var Parser $parser
- * @var ReceivingKeyRing $rcvKeyRing
- * @var SendingKeyRing $sendKeyRing
- */
+use ParagonIE\Paseto\{Builder, Parser, ProtocolCollection, Purpose, SendingKeyRing};
+use ParagonIE\Paseto\Protocol\Version4;
 
-// Building a token with a SendingKeyRing
-$builder->setKey($sendKeyRing);
-$token = $builder->toString();
+$sending = (new SendingKeyRing())
+    ->setVersion(new Version4())
+    ->setPurpose(Purpose::local())
+    ->addKey('boromir2', Version4::generateSymmetricKey());
+$receiving = $sending->deriveReceivingKeyRing();
 
-// Parsing a token with a ReceivingKeyRing
-$parser->setKey($rcvKeyRing);
-$valid = $parser->parse($token);
+$token = Builder::getLocalWithKeyRing($sending)
+    ->setFooterArray(['kid' => 'boromir2'])
+    ->setSubject('example')
+    ->toString();
+
+$parser = Parser::getLocalWithKeyRing($receiving, ProtocolCollection::v4());
+$claims = $parser->parse($token);
 ```
 
 ## Opt-in opaque tokens
 
-Builders and Parsers support opaque tokens for all supported versions and both
-purposes. Opacity is disabled by default and requires a key ring, even when it
-contains only one key. Include a non-empty string key ID in the footer before
-building a token:
+If you'd like to leave the header off your tokens, call `setOpaque()` on both the `Builder` and the `Parser`. This works
+with both purposes and all versions of PASETO supported by this library.
+
+You'll need a key ring (even if you only have one key) and a non-empty string for the key ID in the footer.
 
 ```php
+<?php
 use ParagonIE\Paseto\{Builder, Parser, ProtocolCollection, Purpose, SendingKeyRing};
 use ParagonIE\Paseto\Protocol\Version6;
 
@@ -248,24 +203,28 @@ $parser = (new Parser(ProtocolCollection::v6(), Purpose::local(), $receiving))
 $claims = $parser->parse($token);
 ```
 
-Use `Builder::getPublicWithKeyRing()` and a signing key for public tokens. Opacity
-omits the serialized header; it does not encrypt a public token's payload. The
-normal header and exact footer bytes remain authenticated. The parser selects
-one key by ID, reconstructs that key's header, and enforces its configured
-version, purpose, implicit assertions, and validation rules. An enabled parser
-also accepts ordinary tokens, applying their original header checks.
+For `public` tokens, use `Builder::getPublicWithKeyRing()` and a signing key. Anyone who has the token can still read 
+the claims.
 
-`setOpaque(false)` restores ordinary serialization or rejects opaque input.
-`Builder::withOpaque()` configures a clone. Enabling opacity without a key ring,
-replacing the ring with a standalone key while enabled, and missing, ambiguous,
-or unknown opaque key IDs all fail. Key lookup never falls back to a default key.
+The `Parser` looks up the key by ID and uses it to reconstruct the header. The header and the exact bytes of the footer
+are still authenticated. All the usual checks on the version, purpose, implicit assertions and claims still apply. If 
+the ID is missing, ambiguous or unknown, the `Parser` rejects the opaque token without trying a default key.
 
-JSON footers use `kid` by default. For another footer encoding, configure the same
-`setKeyIdExtractor(callable)` on both Builder and Parser. The callback accepts the
-raw footer and must validate its format and return its unique string key ID.
-For example:
+By default, the `Builder` includes the header and the `Parser` requires it. With `setOpaque()`, the `Parser` accepts 
+ordinary tokens too. Calling `setOpaque(false)` restores the default behavior on either object. If you'd like to leave 
+the original `Builder` alone, `withOpaque()` returns a clone.
+
+You'll get an exception if you call `setOpaque()` without a key ring or try to replace the ring with a single key while
+this option is enabled.
+
+JSON footers use `kid` by default. For another footer encoding, configure the same `setKeyIdExtractor(callable)` on both
+Builder and Parser. The callback accepts the raw footer and must validate its format and return its unique string key ID.
+
+For example, suppose we'd like to use `key:1` instead of `{"kid":"1"}` with the same `$builder` and `$parser` we used 
+above.
 
 ```php
+<?php
 $extractKeyId = static function (string $footer): string {
     if (!str_starts_with($footer, 'key:')) {
         throw new \InvalidArgumentException('Invalid footer format.');
@@ -274,8 +233,8 @@ $extractKeyId = static function (string $footer): string {
 };
 $builder->setKeyIdExtractor($extractKeyId)->setFooter('key:1');
 $parser->setKeyIdExtractor($extractKeyId);
+$claims = $parser->parse($builder->toString());
 ```
 
-The default JSON extractor applies the parser's length, claim-count, and depth
-limits before decoding. Custom extractors receive a footer only after its length
-limit has been checked; they must validate any structured content they decode.
+The `Parser` checks the [JSON limits](Features.md#validating-a-json-footer) you've set before it decodes a JSON footer. 
+If you supply your own callback, the `Parser` still checks the length for you. Any other checks are up to you.

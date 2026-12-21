@@ -17,7 +17,7 @@ use TypeError;
 use function is_null;
 
 /**
- * @var array<string, KeyInterface> $keys
+ * @var array<array-key, KeyInterface> $keys
  */
 trait MultiKeyTrait
 {

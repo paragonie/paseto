@@ -1,15 +1,16 @@
 # PASETO Features
 
-PASETO is a security token format that uses protocol versioning instead of in-band
-negotiation to provide maximum security but still allow seamless migrations.
-As of this writing, there are [six Versions defined](https://github.com/paseto-standard/paseto-spec/tree/master/docs/01-Protocol-Versions#versions).
+PASETO is a security token format that uses protocol versioning instead of in-band negotiation to provide maximum 
+security but still allow seamless migrations.
+
+Within each [**Protocol Version**](https://github.com/paseto-standard/paseto-spec/tree/master/docs/01-Protocol-Versions#versions),
+there are two types of tokens (one for each **Purpose**).
 
 Within each **Protocol Version**, there are two types of tokens (one for each **Purpose**):
 
-* `local` tokens are *encrypted* and intended for local systems, where the entities
-  that can accept a token are also capable of creating tokens
-* `public` tokens are *unencrypted* and intended for distributed systems, where the
-  entity that can accept a token CANNOT mint a token that others accept
+* `local` tokens are *encrypted*. Anyone who has the shared key can decrypt your tokens and create new ones.
+* `public` tokens are *signed* but NOT encrypted. Anyone can read the claims, and anyone who has your public key can
+  verify the signature. Only someone with your secret key can sign tokens on your behalf.
 
 Some systems find "local" tokens appropriate, but do not wish to encrypt their claims.
 For those systems, investigate whether the [optional footer](#optional-footer) is appropriate
@@ -19,14 +20,9 @@ Other systems find "public" tokens appropriate, but want to encrypt the token's
 contents. For these systems, public-key encryption has been defined in a PASETO
 extension called [PASERK](https://github.com/paseto-standard/paserk).
 
-Since there are 6 versions of PASETO, and each version has 2 purposes available, that
-means only 12 possible PASETOs can exist in the wild (where version and purpose are
-joined by a period character).
+With six versions and two purposes, there are twelve combinations you might
+encounter in the wild. Version 4 of our PHP library supports v3 through v6.
 
-* v1.local
-* v1.public
-* v2.local
-* v2.public
 * v3.local
 * v3.public
 * v4.local
@@ -57,98 +53,91 @@ This can be visualized as follows:
 
 ```php
 <?php
-use ParagonIE\Paseto\Builder;use ParagonIE\Paseto\Keys\Base\SymmetricKey;
+use ParagonIE\Paseto\Builder;
+use ParagonIE\Paseto\Protocol\Version4;
 
-$key = SymmetricKey::v4();
+$key = Version4::generateSymmetricKey();
 $builder = Builder::getLocal($key);
 ```
 
 ## Optional Footer
 
-PASETO tokens typically have this format:
+Without a footer, an ordinary PASETO has three parts, separated by periods.
 
     [version].[purpose].[data]
 
-However, it's possible to append optional data to the end of a PASETO, which will also be
-authenticated. This yields the following format:
+If you'd like to append some data to the end of a PASETO, you can add a footer.
 
     [version].[purpose].[data].[footer]
 
-The PASETO spec imposes no restrictions on *what* goes into the footer, but the Builder and
-Parser classes in this library assumes that you want to store arrays (which are encoded
-as JSON strings).
+The footer is authenticated, but anyone who has the token can read it (even if it's a `local` token).
 
-```php
-<?php
-use ParagonIE\Paseto\Builder;use ParagonIE\Paseto\Keys\Base\SymmetricKey;
-
-/** @var SymmetricKey $key */
-$builder = Builder::getLocal($key)
-    ->setFooterArray([
-        'foo' => 'bar'
-    ]);
-```
-
-Because JSON stored in the footer is at risk of being decoded *before* the token has been
-cryptographically verified, it's strongly recommended that you specify a FooterJSON rule
-in your Parsers.
-
-For example:
-
-```php
-<?php
-use ParagonIE\Paseto\Keys\Base\SymmetricKey;use ParagonIE\Paseto\Parser;use ParagonIE\Paseto\Rules\FooterJSON;
-
-/** @var SymmetricKey $key */
-$parser = Parser::getLocal($key)
-    ->addRule(
-        new FooterJSON
-            ->setMaxLength(1024) // Maximum length of JSON payload in footer
-            ->setMaxKeys(16)     // Maximum number of object keys
-            ->setMaxDepth(3)     // Recursive depth to JSON structure
-    );
-
-/** @var string $untrusted */
-$parsed = $parser->parse($untrusted);
-```
-
-## Implicit Assertions
-
-**Implicit Assertions** (not available in Version 1 or 2) are authenticated like the optional
-footer, but never stored in the PASETO token. [Read more here](https://github.com/paseto-standard/paseto-spec/blob/master/docs/Rationale-V3-V4.md#implicit-assertions-feature).
-
-You can set the implicit assertions in the Builder...
+You can pass any string to `setFooter()`. If you'd rather work with PHP arrays, `setFooterArray()` will JSON-encode the
+array for you.
 
 ```php
 <?php
 use ParagonIE\Paseto\Builder;
-use ParagonIE\Paseto\Keys\Base\SymmetricKey;
+use ParagonIE\Paseto\Protocol\Version4;
 
-/** @var SymmetricKey $key */
-$builder = Builder::getLocal($key)
-    ->setImplicitAssertions([
-        'customer-id' => 123456
-    ]);
-$token = $builder->toString();
+$key = Version4::generateSymmetricKey();
+$token = Builder::getLocal($key)
+    ->setFooterArray(['foo' => 'bar'])
+    ->toString();
 ```
 
-...and then define them in the Parser:
+### Validating a JSON footer
+
+If you're using a [key ring](README.md#key-rings), the `Parser` needs to know which key to use *before* it can verify 
+the token. By default, it gets the key ID from the JSON footer.
+
+To limit how much JSON the `Parser` will decode at this point, use `setMaxJsonLength()`, `setMaxClaimCount()`, and
+`setMaxClaimDepth()`. These limits also apply to the claims.
+
+The `FooterJSON` rule runs *after* the token has been verified. If you'd like to set separate limits for the footer, 
+here's how you'd do it with the `$key` and `$token` from above.
 
 ```php
 <?php
-use ParagonIE\Paseto\Keys\Base\SymmetricKey;use ParagonIE\Paseto\Parser;
+use ParagonIE\Paseto\{Parser, ProtocolCollection};
+use ParagonIE\Paseto\Rules\FooterJSON;
 
-/**
- * @var SymmetricKey $key
- * @var string $untrusted ($token from above snippet)
- */
-$parser = Parser::getLocal($key)
-    ->setImplicitAssertions([
-        'customer-id' => 234567
-    ]);
-/* This will throw because customer-id is wrong. */
-$parser->parse($untrusted);
+$footerRule = (new FooterJSON())
+    ->setMaxLength(1024)
+    ->setMaxKeys(16)
+    ->setMaxDepth(3);
+
+$parser = Parser::getLocal($key, ProtocolCollection::v4())
+    ->addRule($footerRule);
+$parsed = $parser->parse($token);
 ```
 
-And now your application is protected against [confused deputy attacks](https://cloud.google.com/kms/docs/additional-authenticated-data#confused_deputy_attack_example)
-across different Customer IDs *without* disclosing said IDs to the user.
+## Implicit Assertions
+
+[Implicit assertions](https://github.com/paseto-standard/paseto-spec/blob/master/docs/Rationale-V3-V4.md#implicit-assertions-feature)
+are authenticated like the optional footer, but never stored in the PASETO. You can use them with v3 through v6.
+
+Suppose you want to make sure a token you issued for one customer can't be used by another. If your application already 
+knows the customer ID, you can pass it to both the `Builder` and the `Parser`. If you have more than one assertion, be 
+sure to pass them in the same order.
+
+```php
+<?php
+use ParagonIE\Paseto\{Builder, Parser, ProtocolCollection};
+use ParagonIE\Paseto\Protocol\Version4;
+
+$key = Version4::generateSymmetricKey();
+$token = Builder::getLocal($key)
+    ->setImplicitAssertions(['customer-id' => 123456])
+    ->toString();
+
+$parser = Parser::getLocal($key, ProtocolCollection::v4())
+    ->setImplicitAssertions(['customer-id' => 123456]);
+$parsed = $parser->parse($token);
+```
+
+Try changing the customer ID in the `Parser` to `234567`. Verification will fail, even though you're using the same key.
+
+This helps prevent
+[confused deputy attacks](https://cloud.google.com/kms/docs/additional-authenticated-data#confused_deputy_attack_example)
+across customer accounts *without* disclosing the customer ID in the token.

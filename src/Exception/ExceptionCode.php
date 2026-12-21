@@ -68,8 +68,7 @@ abstract class ExceptionCode
             self::IMPLICIT_ASSERTION_JSON_ERROR =>
                 "A JSON error occurred when JSON-serializing or deserializing the Implicit Assertions.",
             self::IMPLICIT_ASSERTION_NOT_SUPPORTED =>
-                "Implicit Assertions are only a part of Version 3 and Version 4. " .
-                "This feature is explicitly not permitted in older versions to ensure backwards compatibility.",
+                "Implicit assertions are supported starting with PASETO Version 3.",
             self::INVALID_BASE64URL =>
                 "An error occurred when attempting to decode what we expected to be a base64url-encoded string. " .
                 "This usually implies invalid data was passed to this method. " .
