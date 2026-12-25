@@ -733,7 +733,9 @@ class Builder extends PasetoBase
                 ->add(new DateInterval('PT01H'))
                 ->format(DateTimeInterface::ATOM);
         }
-        $claims = json_encode($claimsArray, JSON_FORCE_OBJECT);
+        // The payload itself is always a JSON object, even with no claims;
+        // nested lists must stay arrays.
+        $claims = json_encode(array_is_list($claimsArray) ? (object) $claimsArray : $claimsArray);
         assert(is_string($claims));
         $protocol = $this->version;
         ProtocolCollection::throwIfUnsupported($protocol);
