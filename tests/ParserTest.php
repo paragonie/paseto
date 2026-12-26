@@ -84,6 +84,37 @@ class ParserTest extends TestCase
         $this->assertSame($claims, $parsed->getClaims());
     }
 
+    public static function invalidExpirations(): array
+    {
+        return [
+            [null],
+            [true],
+            [1234567890],
+            [''],
+            ['+100 years'],
+            ['tomorrow'],
+            ['2099-02-29T00:00:00Z'],
+            ['2099-01-01T24:00:00Z'],
+            ['2099-01-01T00:00:00+00:60'],
+            ['2099-01-01T00:00:00+24:00'],
+            ['2099-01-01T00:00:00'],
+            ['2099-01-01T00:00:00Z +1 day'],
+            ["2099-01-01T00:00:00Z\n"],
+        ];
+    }
+
+    /**
+     * @throws Exception
+     */
+    #[DataProvider('invalidExpirations')]
+    public function testRejectsInvalidExpiration(mixed $expiration): void
+    {
+        $key = SymmetricKey::v6(str_repeat('K', 32));
+        $token = Builder::getLocal($key)->set('exp', $expiration)->toString();
+        $this->expectException(RuleViolation::class);
+        Parser::getLocal($key, ProtocolCollection::v6())->parse($token);
+    }
+
     /**
      * @throws Exception
      */

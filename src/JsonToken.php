@@ -9,14 +9,14 @@ use ParagonIE\Paseto\Exception\{
     PasetoException
 };
 use ParagonIE\Paseto\Traits\RegisteredClaims;
-use Exception;
 use DateTime;
 use DateTimeInterface;
 use function array_key_exists,
     is_array,
     is_string,
     json_decode,
-    json_encode;
+    json_encode,
+    preg_match;
 
 /**
  * Class JsonToken
@@ -63,6 +63,46 @@ class JsonToken
     }
 
     /**
+     * @throws PasetoException
+     */
+    private function getStringClaim(string $claim): string
+    {
+        $value = $this->get($claim);
+        if (!is_string($value)) {
+            throw new EncodingException(
+                "Claim '$claim' must be a string.",
+                ExceptionCode::PAYLOAD_JSON_ERROR
+            );
+        }
+        return $value;
+    }
+
+    /**
+     * @throws PasetoException
+     */
+    private function getDateTimeClaim(string $claim): DateTime
+    {
+        $value = $this->getStringClaim($claim);
+        $pattern = '/\A(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6})\d*)?'
+            . '(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)\z/';
+        if (preg_match($pattern, $value, $parts) === 1) {
+            $date = DateTime::createFromFormat(
+                '!Y-m-d\TH:i:s.uP',
+                $parts[1] . '.' . ($parts[2] ?: '0') . $parts[3]
+            );
+
+            // PHP can normalize impossible dates and times with only a warning. Reject them.
+            if ($date !== false && DateTime::getLastErrors() === false) {
+                return $date;
+            }
+        }
+        throw new EncodingException(
+            "Claim '$claim' must be an RFC 3339 timestamp.",
+            ExceptionCode::PAYLOAD_JSON_ERROR
+        );
+    }
+
+    /**
      * Get the 'aud' claim.
      *
      * @return string
@@ -71,7 +111,7 @@ class JsonToken
      */
     public function getAudience(): string
     {
-        return (string) $this->get('aud');
+        return $this->getStringClaim('aud');
     }
 
     /**
@@ -89,12 +129,11 @@ class JsonToken
      *
      * @return DateTime
      *
-     * @throws Exception
      * @throws PasetoException
      */
     public function getExpiration(): DateTime
     {
-        return new DateTime((string) $this->get('exp'));
+        return $this->getDateTimeClaim('exp');
     }
 
     /**
@@ -132,12 +171,11 @@ class JsonToken
      *
      * @return DateTime
      *
-     * @throws Exception
      * @throws PasetoException
      */
     public function getIssuedAt(): DateTime
     {
-        return new DateTime((string) $this->get('iat'));
+        return $this->getDateTimeClaim('iat');
     }
 
     /**
@@ -149,7 +187,7 @@ class JsonToken
      */
     public function getIssuer(): string
     {
-        return (string) $this->get('iss');
+        return $this->getStringClaim('iss');
     }
 
     /**
@@ -161,7 +199,7 @@ class JsonToken
      */
     public function getJti(): string
     {
-        return (string) $this->get('jti');
+        return $this->getStringClaim('jti');
     }
 
     /**
@@ -169,12 +207,11 @@ class JsonToken
      *
      * @return DateTime
      *
-     * @throws Exception
      * @throws PasetoException
      */
     public function getNotBefore(): DateTime
     {
-        return new DateTime((string) $this->get('nbf'));
+        return $this->getDateTimeClaim('nbf');
     }
 
     /**
@@ -185,7 +222,7 @@ class JsonToken
      */
     public function getSubject(): string
     {
-        return (string) $this->get('sub');
+        return $this->getStringClaim('sub');
     }
 
     /**

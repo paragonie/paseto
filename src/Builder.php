@@ -36,13 +36,19 @@ use function json_encode;
  */
 class Builder extends PasetoBase
 {
-    use NonExpiringSupport;
+    use NonExpiringSupport {
+        setNonExpiring as private configureNonExpiring;
+    }
     use RegisteredClaims;
 
     protected bool $opaque = false;
     /** @var Closure(string): string|null */
     protected ?Closure $keyIdExtractor = null;
     protected string $cached = '';
+    private string $cachedClaims = '';
+    private string $cachedFooter = '';
+    /** @var array{exp?: string} */
+    private array $cachedDefaults = [];
     protected string $implicitAssertions = '';
     /** @var Closure|null $unitTestEncrypter -- Do not use this. It's for unit testing! */
     protected ?Closure $unitTestEncrypter = null;
@@ -192,7 +198,7 @@ class Builder extends PasetoBase
             );
         }
         $this->opaque = $opaque;
-        $this->cached = '';
+        $this->clearCache();
         return $this;
     }
 
@@ -217,7 +223,7 @@ class Builder extends PasetoBase
     public function setKeyIdExtractor(callable $extractor): self
     {
         $this->keyIdExtractor = $extractor(...);
-        $this->cached = '';
+        $this->clearCache();
         return $this;
     }
 
@@ -235,6 +241,14 @@ class Builder extends PasetoBase
         }
         $decoded = (new JsonToken())->setFooter($footer)->getFooterArray();
         return (string) ($decoded[static::KEY_ID_FOOTER_CLAIM] ?? '');
+    }
+
+    private function clearCache(): void
+    {
+        $this->cached = '';
+        $this->cachedClaims = '';
+        $this->cachedFooter = '';
+        $this->cachedDefaults = [];
     }
 
     /**
@@ -379,6 +393,7 @@ class Builder extends PasetoBase
      */
     public function set(string $claim, mixed $value): self
     {
+        $this->clearCache();
         $this->token->set($claim, $value);
         return $this;
     }
@@ -409,8 +424,7 @@ class Builder extends PasetoBase
     }
 
     /**
-     * Set the implicit assertions for the constructed PASETO token
-     * (only affects v3/v4).
+     * Set the implicit assertions for the constructed PASETO token.
      *
      * @param array $assertions
      * @return self
@@ -430,6 +444,7 @@ class Builder extends PasetoBase
                 ExceptionCode::IMPLICIT_ASSERTION_JSON_ERROR
             );
         }
+        $this->clearCache();
         $this->implicitAssertions = $implicit;
         return $this;
     }
@@ -470,6 +485,13 @@ class Builder extends PasetoBase
         return $this->set('jti', $id);
     }
 
+    /** Disable or restore the default expiration for tokens without an explicit exp claim. */
+    public function setNonExpiring(bool $nonExpiring): static
+    {
+        $this->clearCache();
+        return $this->configureNonExpiring($nonExpiring);
+    }
+
     /**
      * Set the 'nbf' claim for the token we're building. (Mutable.)
      *
@@ -503,7 +525,7 @@ class Builder extends PasetoBase
      */
     public function setClaims(array $claims): self
     {
-        $this->cached = '';
+        $this->clearCache();
         $this->token->setClaims($claims);
         return $this;
     }
@@ -516,7 +538,7 @@ class Builder extends PasetoBase
      */
     public function setFooter(string $footer = ''): self
     {
-        $this->cached = '';
+        $this->clearCache();
         $this->token->setFooter($footer);
         return $this;
     }
@@ -561,7 +583,7 @@ class Builder extends PasetoBase
         }
         if ($key instanceof SendingKeyRing) {
             /** We'll need to do more checks at build time {@link toString()} */
-            $this->cached = '';
+            $this->clearCache();
             $this->key = $key;
             return $this;
         }
@@ -601,7 +623,7 @@ class Builder extends PasetoBase
             }
         }
 
-        $this->cached = '';
+        $this->clearCache();
         $this->key = $key;
         return $this;
     }
@@ -621,7 +643,7 @@ class Builder extends PasetoBase
     {
         if ($this->key instanceof SendingKeyRing) {
             /** We'll need to do more checks at build time {@link toString()} */
-            $this->cached = '';
+            $this->clearCache();
             $this->purpose = $purpose;
             return $this;
         }
@@ -643,7 +665,7 @@ class Builder extends PasetoBase
             }
         }
 
-        $this->cached = '';
+        $this->clearCache();
         $this->purpose = $purpose;
         return $this;
     }
@@ -657,6 +679,7 @@ class Builder extends PasetoBase
      */
     public function setJsonToken(JsonToken $token): self
     {
+        $this->clearCache();
         $this->token = $token;
         return $this;
     }
@@ -673,6 +696,7 @@ class Builder extends PasetoBase
         if (!$version) {
             $version = new Version6();
         }
+        $this->clearCache();
         $this->version = $version;
         return $this;
     }
@@ -694,7 +718,16 @@ class Builder extends PasetoBase
      */
     public function toString(): string
     {
-        if (!empty($this->cached)) {
+        $claimsArray = $this->token->getClaims();
+        $footer = $this->token->getFooter();
+        if (
+            $this->cached !== ''
+            && $this->cachedFooter === $footer
+            && $this->cachedClaims === json_encode(
+                $claimsArray + $this->cachedDefaults,
+                JSON_FORCE_OBJECT
+            )
+        ) {
             return $this->cached;
         }
         if (is_null($this->key)) {
@@ -715,7 +748,7 @@ class Builder extends PasetoBase
                 ExceptionCode::PASETO_KEY_TYPE_ERROR
             );
         }
-        if ($this->opaque && $this->token->getFooter() === '') {
+        if ($this->opaque && $footer === '') {
             throw new EncodingException(
                 'Opaque tokens require a footer with a key ID.',
                 ExceptionCode::FOOTER_JSON_ERROR
@@ -725,16 +758,16 @@ class Builder extends PasetoBase
         $this->setKey($this->key, true);
         $this->setPurpose($this->purpose, true);
 
-        $claimsArray = $this->token->getClaims();
-
         // PASETO tokens expire by default (unless otherwise specified).
         if (!$this->nonExpiring && !array_key_exists('exp', $claimsArray)) {
-            $claimsArray['exp'] = (new DateTime('NOW'))
+            $this->cachedDefaults['exp'] = (new DateTime('NOW'))
                 ->add(new DateInterval('PT01H'))
                 ->format(DateTimeInterface::ATOM);
         }
-        $claims = json_encode($claimsArray, JSON_FORCE_OBJECT);
+        $claims = json_encode($claimsArray + $this->cachedDefaults, JSON_FORCE_OBJECT);
         assert(is_string($claims));
+        $this->cachedClaims = $claims;
+        $this->cachedFooter = $footer;
         $protocol = $this->version;
         ProtocolCollection::throwIfUnsupported($protocol);
 
@@ -765,7 +798,7 @@ class Builder extends PasetoBase
                 $this->cached = $this->serializeToken($protocol::encrypt(
                     $claims,
                     $key,
-                    $this->token->getFooter(),
+                    $footer,
                     $implicit
                 ));
                 return $this->cached;
@@ -775,7 +808,7 @@ class Builder extends PasetoBase
                     $this->cached = $this->serializeToken($protocol::sign(
                         $claims,
                         $key,
-                        $this->token->getFooter(),
+                        $footer,
                         $implicit
                     ));
                     return $this->cached;
@@ -802,10 +835,7 @@ class Builder extends PasetoBase
      */
     public function with(string $claim, mixed $value): self
     {
-        $cloned = clone $this;
-        $cloned->cached = '';
-        $cloned->token = $cloned->token->with($claim, $value);
-        return $cloned;
+        return (clone $this)->set($claim, $value);
     }
 
     /**
@@ -867,7 +897,7 @@ class Builder extends PasetoBase
 
     /**
      * Return a new Builder instance with changed implicit assertions
-     * for the constructed PASETO token (only affects v3/v4).
+     * for the constructed PASETO token.
      *
      * @param array $implicit
      * @return self
@@ -984,6 +1014,7 @@ class Builder extends PasetoBase
      */
     public function __clone()
     {
+        $this->clearCache();
         $this->token = clone $this->token;
     }
 

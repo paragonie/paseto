@@ -13,19 +13,19 @@ You can install this library with `composer require paragonie/paseto`. We'll ass
 `vendor/autoload.php` in the examples below.
 
 The first thing you should know about this library is that we wrap cryptographic keys in objects for type safety. 
-Let's generate some keys for PASETO v4.
+Let's generate some keys for PASETO v6.
 
 ```php
 <?php
-use ParagonIE\Paseto\Protocol\Version4;
+use ParagonIE\Paseto\Protocol\Version6;
 
-$privateKey = Version4::generateAsymmetricSecretKey();
+$privateKey = Version6::generateAsymmetricSecretKey();
 $publicKey = $privateKey->getPublicKey();
-$sharedKey = Version4::generateSymmetricKey();
+$sharedKey = Version6::generateSymmetricKey();
 ```
 
-You'd use `$privateKey` to sign a `v4.public` token and `$publicKey` to verify it. If you accidentally pass `$sharedKey`
-to `Version4::sign()`, you'll get a `TypeError`. That key is for `v4.local`.
+You'd use `$privateKey` to sign a `v6.public` token and `$publicKey` to verify it. If you accidentally pass `$sharedKey`
+to `Version6::sign()`, you'll get a `TypeError`. That key is for `v6.local`.
 
 You can get the raw key material by calling `$key->raw()`.
 
@@ -35,11 +35,11 @@ If you need to store your keys on your server, you can Base64url-encode them. Yo
 secret.
 
 When you decode the keys, make sure you use the classes for the same version of PASETO you used to generate them. In our
-case, that's v4.
+case, that's v6.
 
 ```php
 <?php
-use ParagonIE\Paseto\Keys\Version4\{AsymmetricPublicKey, AsymmetricSecretKey};
+use ParagonIE\Paseto\Keys\Version6\{AsymmetricPublicKey, AsymmetricSecretKey};
 
 $privateKey = AsymmetricSecretKey::generate();
 $publicKey = $privateKey->getPublicKey();
@@ -51,8 +51,7 @@ $privateKeyDecoded = AsymmetricSecretKey::fromEncodedString($privateKeyEncoded);
 $publicKeyDecoded = AsymmetricPublicKey::fromEncodedString($publicKeyEncoded);
 ```
 
-You can also export your v4 keys as PEM and import them again. (If you're using v5 or v6, stick with Base64url. Those
-key classes don't support PEM.)
+Use Base64url for v5 and v6 keys. If you're working with v4 keys, you can also export and import them as PEM.
 
 ```php
 <?php
@@ -70,15 +69,14 @@ $publicKeyDecoded = AsymmetricPublicKey::importPem($publicKeyEncoded);
 
 ## Building and Verifying Pasetos
 
-Let's build a `v4.local` token that expires tomorrow. Since we're passing `Builder::getLocal()` a v4 key, we don't have 
-to specify the version again.
+Let's build a `v6.local` token that expires tomorrow. `Builder::getLocal()` infers the version from the key.
 
 ```php
 <?php
 use ParagonIE\Paseto\Builder;
-use ParagonIE\Paseto\Protocol\Version4;
+use ParagonIE\Paseto\Protocol\Version6;
 
-$sharedKey = Version4::generateSymmetricKey();
+$sharedKey = Version6::generateSymmetricKey();
 $token = Builder::getLocal($sharedKey)
     ->setIssuer('example.com')
     ->setIssuedAt()
@@ -91,10 +89,15 @@ $token = Builder::getLocal($sharedKey)
     ->toString();
 ```
 
+Repeated calls to `toString()` on an unchanged builder return the same token.
+Calling any setter (e.g., `setSubject('bob')`) updates the builder.
+
+Immutable interfaces: Use `withSubject('bob')` to issue a token for Bob while keeping the original builder and its
+cached token intact.
+
 ### Decoding tokens
 
-Which versions of the protocol do you wish to allow? If you're only using v4 in your app, you can tell the `Parser` that
-with `ProtocolCollection::v4()`.
+Use `ProtocolCollection::v6()` to restrict the parser to v6 tokens.
 
 We'll use the same `$sharedKey` and `$token` from above, and check that the token is valid now and was issued by 
 `example.com`.
@@ -105,7 +108,7 @@ use ParagonIE\Paseto\Exception\PasetoException;
 use ParagonIE\Paseto\{Parser, ProtocolCollection};
 use ParagonIE\Paseto\Rules\{IssuedBy, ValidAt};
 
-$parser = Parser::getLocal($sharedKey, ProtocolCollection::v4())
+$parser = Parser::getLocal($sharedKey, ProtocolCollection::v6())
     ->addRule(new ValidAt())
     ->addRule(new IssuedBy('example.com'));
 
@@ -119,6 +122,14 @@ try {
 echo $claims->get('example'); // Hello world
 ```
 
+By default, the parser checks `exp`. Add `ValidAt` to check `iat` and `nbf` as well. These claims must be
+RFC 3339 timestamps such as `2032-02-29T12:34:56Z` or `2032-02-29T12:34:56.123+05:30`. To use a relative
+expiration, pass a `DateTimeImmutable` to `setExpiration()` as in the builder example above.
+
+The typed getters and their corresponding rules require strings for `iss`, `sub`, `aud`, and `jti`.
+For example, `getIssuer()` rejects a boolean issuer, and the `IssuedBy` rule fails validation.
+The generic `get()` method returns the raw claim value.
+
 ## Key Rings
 
 A key ring is a set of named cryptographic keys.
@@ -129,18 +140,18 @@ A key ring is a set of named cryptographic keys.
 For example, if you're rotating keys, you might want to keep accepting tokens issued with the old key until they expire. 
 Or you might need to accept tokens from several different identity providers.
 
-You can restrict a `ReceivingKeyRing` to a given version and purpose. Here we're only accepting `v4.public` tokens.
+You can restrict a `ReceivingKeyRing` to a given version and purpose. Here we're only accepting `v6.public` tokens.
 
 ```php
 <?php
 use ParagonIE\Paseto\{Purpose, ReceivingKeyRing};
-use ParagonIE\Paseto\Protocol\Version4;
+use ParagonIE\Paseto\Protocol\Version6;
 
-$pk1 = Version4::generateAsymmetricSecretKey()->getPublicKey();
-$pk2 = Version4::generateAsymmetricSecretKey()->getPublicKey();
+$pk1 = Version6::generateAsymmetricSecretKey()->getPublicKey();
+$pk2 = Version6::generateAsymmetricSecretKey()->getPublicKey();
 
 $receiving = (new ReceivingKeyRing())
-    ->setVersion(new Version4())
+    ->setVersion(new Version6())
     ->setPurpose(Purpose::public())
     ->addKey('gandalf0', $pk1)
     ->addKey('legolas1', $pk2);
@@ -159,12 +170,12 @@ example, the key's name is `boromir2`.
 ```php
 <?php
 use ParagonIE\Paseto\{Builder, Parser, ProtocolCollection, Purpose, SendingKeyRing};
-use ParagonIE\Paseto\Protocol\Version4;
+use ParagonIE\Paseto\Protocol\Version6;
 
 $sending = (new SendingKeyRing())
-    ->setVersion(new Version4())
+    ->setVersion(new Version6())
     ->setPurpose(Purpose::local())
-    ->addKey('boromir2', Version4::generateSymmetricKey());
+    ->addKey('boromir2', Version6::generateSymmetricKey());
 $receiving = $sending->deriveReceivingKeyRing();
 
 $token = Builder::getLocalWithKeyRing($sending)
@@ -172,7 +183,7 @@ $token = Builder::getLocalWithKeyRing($sending)
     ->setSubject('example')
     ->toString();
 
-$parser = Parser::getLocalWithKeyRing($receiving, ProtocolCollection::v4());
+$parser = Parser::getLocalWithKeyRing($receiving, ProtocolCollection::v6());
 $claims = $parser->parse($token);
 ```
 
