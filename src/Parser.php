@@ -715,8 +715,7 @@ class Parser extends PasetoBase
     }
 
     /**
-     * Set the implicit assertions for the constructed PASETO token
-     * (only affects v3/v4).
+     * Set the implicit assertions required when parsing a PASETO token.
      *
      * @param array $assertions
      * @return self

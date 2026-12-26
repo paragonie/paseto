@@ -2,15 +2,29 @@
 declare(strict_types=1);
 namespace ParagonIE\Paseto\Tests;
 
+use DateTimeImmutable;
 use ParagonIE\ConstantTime\Hex;
 use ParagonIE\Paseto\Protocol\Version6;
 use ParagonIE\Paseto\{
     Builder,
+    Exception\EncodingException,
     Exception\PasetoException,
     JsonToken,
-    Purpose
+    Purpose,
+    ValidationRuleInterface
 };
-use ParagonIE\Paseto\Keys\{Base\AsymmetricSecretKey, Base\SymmetricKey};
+use ParagonIE\Paseto\Keys\{
+    Base\AsymmetricSecretKey,
+    Base\SymmetricKey
+};
+use ParagonIE\Paseto\Rules\{
+    ForAudience,
+    IdentifiedBy,
+    IssuedBy,
+    Subject,
+    ValidAt
+};
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -105,6 +119,51 @@ class JsonTokenTest extends TestCase
             $mutated->getJsonToken()->getAudience(),
             $mutateTwo->getJsonToken()->getAudience()
         );
+    }
+
+    public static function invalidRegisteredClaims(): array
+    {
+        return [
+            'audience array' => ['aud', 'getAudience', ['x'], new ForAudience('Array')],
+            'issuer boolean' => ['iss', 'getIssuer', true, new IssuedBy('1')],
+            'subject integer' => ['sub', 'getSubject', 123, new Subject('123')],
+            'identifier null' => ['jti', 'getJti', null, new IdentifiedBy('')],
+            'relative issued at' => ['iat', 'getIssuedAt', 'yesterday', new ValidAt()],
+            'relative not before' => ['nbf', 'getNotBefore', '-1 hour', new ValidAt()],
+        ];
+    }
+
+    #[DataProvider('invalidRegisteredClaims')]
+    public function testInvalidRegisteredClaims(
+        string $claim,
+        string $getter,
+        mixed $value,
+        ValidationRuleInterface $rule
+    ): void {
+        $token = (new JsonToken())
+            ->setIssuedAt(new DateTimeImmutable('-1 day'))
+            ->setNotBefore(new DateTimeImmutable('-1 day'))
+            ->setExpiration(new DateTimeImmutable('+1 day'))
+            ->set($claim, $value);
+
+        $this->assertFalse($rule->isValid($token));
+        $this->expectException(EncodingException::class);
+        $token->$getter();
+    }
+
+    /**
+     * @throws PasetoException
+     */
+    public function testAbsoluteDateClaims(): void
+    {
+        $token = (new JsonToken())->setClaims([
+            'exp' => '2032-02-29T12:34:56Z',
+            'iat' => '2032-02-29T12:34:56.123456789+05:30',
+            'nbf' => '2032-02-29T12:34:56.5-07:00',
+        ]);
+        $this->assertSame('2032-02-29T12:34:56+00:00', $token->getExpiration()->format(DATE_ATOM));
+        $this->assertSame('12:34:56.123456+05:30', $token->getIssuedAt()->format('H:i:s.uP'));
+        $this->assertSame('12:34:56.500000-07:00', $token->getNotBefore()->format('H:i:s.uP'));
     }
 
     /**
