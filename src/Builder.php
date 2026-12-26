@@ -85,6 +85,22 @@ class Builder extends PasetoBase
     }
 
     /**
+     * Encode claims as a list or JSON object.
+     * If json_encode() fails, this will throw a TypeError due to strict typing.
+     */
+    private function encodeClaims(
+        #[\SensitiveParameter]
+        array $claims
+    ): string {
+        $claims += $this->cachedDefaults;
+        return json_encode(
+            array_is_list($claims)
+                ? (object) $claims
+                : $claims
+        );
+    }
+
+    /**
      * Fetch a key (either from $this->key directly, or by its Key ID if we've
      * stored a KeyRing), then make sure it's an Asymmetric Secret Key.
      *
@@ -764,8 +780,7 @@ class Builder extends PasetoBase
                 ->add(new DateInterval('PT01H'))
                 ->format(DateTimeInterface::ATOM);
         }
-        $claims = json_encode($claimsArray + $this->cachedDefaults, JSON_FORCE_OBJECT);
-        assert(is_string($claims));
+        $claims = $this->encodeClaims($claimsArray);
         $this->cachedClaims = $claims;
         $this->cachedFooter = $footer;
         $protocol = $this->version;

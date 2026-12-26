@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace ParagonIE\Paseto\Tests;
 
 use DateTimeImmutable;
+use Exception;
 use ParagonIE\ConstantTime\Hex;
 use ParagonIE\Paseto\Protocol\Version6;
 use ParagonIE\Paseto\{
@@ -36,7 +37,7 @@ class JsonTokenTest extends TestCase
     /**
      * @covers Builder::getToken()
      * @throws PasetoException
-     * @throws \Exception
+     * @throws Exception
      * @throws \ParagonIE\Paseto\Exception\InvalidKeyException
      * @throws \ParagonIE\Paseto\Exception\InvalidPurposeException
      * @throws \TypeError
@@ -149,6 +150,31 @@ class JsonTokenTest extends TestCase
         $this->assertFalse($rule->isValid($token));
         $this->expectException(EncodingException::class);
         $token->$getter();
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testNestedListClaimsStayArrays(): void
+    {
+        $key = SymmetricKey::generate(new Version6());
+        $encode = static function (array $claims) use ($key): string {
+            $token = (new Builder())
+                ->setVersion(new Version6())
+                ->setPurpose(Purpose::local())
+                ->setKey($key)
+                ->setNonExpiring(true)
+                ->setClaims($claims)
+                ->toString();
+            return Version6::decrypt($token, $key);
+        };
+
+        $this->assertSame('{}', $encode([]));
+        $this->assertSame(
+            '{"subs":["a","b"],"nested":{"list":[[1],[]],"map":{"k":"v"}}}',
+            $encode(['subs' => ['a', 'b'], 'nested' => ['list' => [[1], []], 'map' => ['k' => 'v']]])
+        );
+        $this->assertSame('{"0":"a","1":"b"}', $encode(['a', 'b']));
     }
 
     /**
