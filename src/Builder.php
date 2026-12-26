@@ -86,18 +86,22 @@ class Builder extends PasetoBase
 
     /**
      * Encode claims as a list or JSON object.
-     * If json_encode() fails, this will throw a TypeError due to strict typing.
+     * @throws EncodingException
      */
     private function encodeClaims(
         #[\SensitiveParameter]
         array $claims
     ): string {
         $claims += $this->cachedDefaults;
-        return json_encode(
+        $encoded = json_encode(
             array_is_list($claims)
                 ? (object) $claims
                 : $claims
         );
+        if (!is_string($encoded)) {
+            throw new EncodingException('Could not serialize JSON string');
+        }
+        return $encoded;
     }
 
     /**
