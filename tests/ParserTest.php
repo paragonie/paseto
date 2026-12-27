@@ -34,6 +34,7 @@ use ParagonIE\Paseto\Keys\Version4\{
     SymmetricKey as V4SymmetricKey
 };
 use ParagonIE\Paseto\Protocol\{
+    Version3,
     Version4,
     Version5,
     Version6
@@ -274,6 +275,36 @@ class ParserTest extends TestCase
                 'l' => json_encode(['pq' => 'rs'])
             ]);
         return $builder->toString();
+    }
+
+    /**
+     * PHP treats the string "0" as empty, but it is a footer like any other.
+     *
+     * @throws PasetoException
+     */
+    public function testFooterZero(): void
+    {
+        foreach ([new Version3(), new Version4()] as $version) {
+            $key = $version::generateSymmetricKey();
+            $token = Builder::getLocal($key, $version)
+                ->setNonExpiring(true)
+                ->setClaims(['test' => 'foo'])
+                ->setFooter('0')
+                ->toString();
+
+            $parsed = Parser::getLocal($key, new ProtocolCollection($version))
+                ->setNonExpiring(true)
+                ->parse($token);
+            $this->assertSame('foo', $parsed->get('test'));
+            $this->assertSame('0', $parsed->getFooter());
+
+            try {
+                $version::decrypt($version::encrypt('foo', $key), $key, '0');
+                $this->fail('Missing footer was accepted');
+            } catch (PasetoException $ex) {
+                $this->assertSame('Invalid message footer', $ex->getMessage());
+            }
+        }
     }
 
     /**
