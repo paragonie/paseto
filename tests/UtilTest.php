@@ -50,6 +50,26 @@ class UtilTest extends TestCase
     /**
      * @throws EncodingException
      */
+    public function testCountJsonKeys()
+    {
+        $this->assertSame(0, Util::countJsonKeys('["a","b"]'));
+        $this->assertSame(1, Util::countJsonKeys('{"":1}'));
+        $this->assertSame(2, Util::countJsonKeys('{"a":1,"b":2}'));
+        $this->assertSame(3, Util::countJsonKeys('{"a":{"b":1},"c":[2]}'));
+        // Whitespace is allowed before the colon
+        $this->assertSame(2, Util::countJsonKeys('{"a" : 1, "b" : 2}'));
+        $this->assertSame(2, Util::countJsonKeys("{\"a\"\r\n\t:1,\"b\" :2}"));
+        // The key ends with an escaped backslash
+        $this->assertSame(2, Util::countJsonKeys('{"a\\\\":1,"b":2}'));
+        // These are inside of strings
+        $this->assertSame(1, Util::countJsonKeys('{"a":"{\"b\":1}"}'));
+        $this->assertSame(2, Util::countJsonKeys('{"a":"x","\"::":1}'));
+        $this->assertSame(1, Util::countJsonKeys('{"\":":1}'));
+    }
+
+    /**
+     * @throws EncodingException
+     */
     public function testInvalid()
     {
         $this->expectException(EncodingException::class);

@@ -85,14 +85,18 @@ abstract class Util
     }
 
     /**
-     * Count the number of instances of `":` without a preceding backslash.
+     * Count the number of object keys, i.e. the JSON strings that are followed by a colon.
+     *
+     * Strings are matched as a whole, so a `":` inside of one doesn't count. The
+     * whitespace that JSON allows between a key and its colon is skipped.
      *
      * @param string $json
      * @return int
      */
     public static function countJsonKeys(string $json): int
     {
-        $keyCount = preg_match_all('#[^\\\]":#', $json);
+        // (*SKIP)(*FAIL) moves on behind a string that is a value rather than a key.
+        $keyCount = preg_match_all('#"(?:[^"\\\\]|\\\\.)*+"(?:[ \t\r\n]*+:|(*SKIP)(*FAIL))#s', $json);
         if ($keyCount === false) {
             throw new EncodingException('Invalid JSON string provided', ExceptionCode::INVALID_JSON);
         }
