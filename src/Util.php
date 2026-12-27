@@ -288,7 +288,7 @@ abstract class Util
         string $payload,
         string $footer = ''
     ): string {
-        if (empty($footer)) {
+        if ($footer === '') {
             return $payload;
         }
         $footer = Base64UrlSafe::encodeUnpadded($footer);
